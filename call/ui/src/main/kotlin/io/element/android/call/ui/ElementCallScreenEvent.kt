@@ -7,6 +7,7 @@
 
 package io.element.android.call.ui
 
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.ElementCallWindowRect
 import io.element.android.call.api.audio.CallAudioDevice
@@ -67,6 +68,9 @@ sealed interface ElementCallScreenEvent {
 
     /** At once. */
     data class SetStageLayout(val layout: ElementCallStageLayout) : ElementCallScreenEvent
+
+    /** InterCom: how long a DM call waits alone. */
+    data class SetAloneTimeout(val timeout: ElementCallAloneTimeout) : ElementCallScreenEvent
 
     /** The share sheet's Start: on to the system's capture dialog. */
     data object StartScreenShare : ElementCallScreenEvent

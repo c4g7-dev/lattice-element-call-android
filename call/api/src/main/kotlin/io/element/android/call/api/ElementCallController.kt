@@ -140,6 +140,9 @@ interface ElementCallController {
     /** How the stage arranges its tiles, at once. */
     fun setStageLayout(layout: ElementCallStageLayout)
 
+    /** InterCom: how long a DM call waits alone from now on, a running wait included. Kept for the next calls. */
+    fun setAloneTimeout(timeout: ElementCallAloneTimeout)
+
     /**
      * How loud [source] is played on this device, at once and in every later call. The default takes the entry away.
      */

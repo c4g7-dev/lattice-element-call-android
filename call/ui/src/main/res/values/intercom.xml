@@ -40,5 +40,9 @@
     <string name="element_call_a11y_camera_no_device">No camera found</string>
     <string name="element_call_alone_countdown">You\'re alone in this call · disconnecting in %1$s</string>
     <string name="element_call_alone_stay">Stay</string>
+    <string name="element_call_preferences_alone">Alone in a private call</string>
+    <string name="element_call_preferences_alone_minutes">Leave after %1$s min</string>
+    <string name="element_call_preferences_alone_never">Never leave</string>
+    <string name="element_call_preferences_alone_description">When the other person has left a call in a direct chat, you stay this long, with a countdown, before you are disconnected. Calls in rooms are never left for you.</string>
     <string name="element_call_alone_leave">Leave now</string>
 </resources>

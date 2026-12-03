@@ -7,6 +7,7 @@
 
 package io.element.android.call.test
 
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
 import io.element.android.call.api.ElementCallStageLayout
@@ -28,4 +29,5 @@ class FakeElementCallPreferencesStore(
     override var stageLayout: ElementCallStageLayout = ElementCallPreferences.DEFAULT.stageLayout,
     override var playbackVolumes: Map<MatrixRtcPlaybackSource, MatrixRtcPlaybackVolume> = emptyMap(),
     override var voiceState: ElementCallVoiceSettings = ElementCallVoiceSettings(),
+    override var aloneTimeout: ElementCallAloneTimeout? = null,
 ) : ElementCallPreferencesStore

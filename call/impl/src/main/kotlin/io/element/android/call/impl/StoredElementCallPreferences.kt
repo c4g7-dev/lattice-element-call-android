@@ -7,6 +7,7 @@
 
 package io.element.android.call.impl
 
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
 import io.element.android.call.api.ElementCallStageLayout
@@ -21,13 +22,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import timber.log.Timber
+import kotlin.time.Duration
 
 /**
  * The user's preferences as the controller shows them: read from [store], and every change written back to it. A host
  * with its own store may write it behind our back (the sample's Lab writes a scanned code's format), so [reload] reads it
  * again at each join, and the sheets then show what that join used.
  */
-internal class StoredElementCallPreferences(private val store: ElementCallPreferencesStore) {
+internal class StoredElementCallPreferences(
+    private val store: ElementCallPreferencesStore,
+    /** InterCom: the host's time to wait alone in a DM call, null where it has not turned that on. */
+    private val hostAloneTimeout: Duration? = null,
+) {
     private val _value = MutableStateFlow(read())
 
     val value: StateFlow<ElementCallPreferences> = _value.asStateFlow()
@@ -44,7 +50,16 @@ internal class StoredElementCallPreferences(private val store: ElementCallPrefer
         screenShare = store.screenShare.normalized(),
         stageLayout = store.stageLayout,
         playbackVolumes = store.playbackVolumes.mapValues { it.value.normalized() }.filterValues { !it.isDefault },
+        aloneTimeout = hostAloneTimeout?.let { store.aloneTimeout ?: ElementCallAloneTimeout.of(it) },
     )
+
+    /** InterCom: nothing where the host has not turned the wait on. */
+    fun setAloneTimeout(timeout: ElementCallAloneTimeout) {
+        if (hostAloneTimeout == null) return
+        Timber.i("ElementCall: alone in a DM call for $timeout")
+        store.aloneTimeout = timeout
+        _value.update { it.copy(aloneTimeout = timeout) }
+    }
 
     /** InterCom: the microphone and deafen as the user left them, read at each call's start. */
     fun voiceState(): ElementCallVoiceSettings = store.voiceState.normalized()

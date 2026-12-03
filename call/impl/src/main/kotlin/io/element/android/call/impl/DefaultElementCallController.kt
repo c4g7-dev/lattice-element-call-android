@@ -7,6 +7,7 @@
 
 package io.element.android.call.impl
 
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallData
@@ -147,7 +148,7 @@ internal class DefaultElementCallController(
 
     override val isDeveloperModeEnabled: Boolean get() = options.isDeveloperModeEnabled
 
-    private val storedPreferences = StoredElementCallPreferences(preferencesStore)
+    private val storedPreferences = StoredElementCallPreferences(preferencesStore, options.aloneTimeout)
 
     override val preferences: StateFlow<ElementCallPreferences> = storedPreferences.value
 
@@ -626,6 +627,8 @@ internal class DefaultElementCallController(
 
     override fun setStageLayout(layout: ElementCallStageLayout) = storedPreferences.setStageLayout(layout)
 
+    override fun setAloneTimeout(timeout: ElementCallAloneTimeout) = storedPreferences.setAloneTimeout(timeout)
+
     override fun setPlaybackVolume(source: MatrixRtcPlaybackSource, volume: MatrixRtcPlaybackVolume) {
         val volumes = storedPreferences.setPlaybackVolume(source, volume)
         call?.setPlaybackVolumes(volumes)
@@ -745,21 +748,26 @@ internal class DefaultElementCallController(
     }
 
     /**
-     * InterCom: alone in a DM call the other person left, the call goes on for [timeout] and is then left for the
-     * user, as [ElementCallEndReason.ALONE]. The deadline is on the snapshot for the screen's countdown; it goes
-     * when somebody is back, and starts over when the user chooses to stay. Alone is being the only member of the
-     * call once it has connected, or sharing it with nobody but other devices of our own. Before anybody answered
-     * the call is not connected, so a ring is never cut short by this.
+     * InterCom: alone in a DM call the other person left, the call goes on for the time the user chose
+     * ([ElementCallPreferences.aloneTimeout]; with "never", until they hang up) and is then left for the user, as
+     * [ElementCallEndReason.ALONE]. A change of the time starts the wait over with the new one. The deadline is on
+     * the snapshot for the screen's countdown; it goes when somebody is back, and starts over when the user chooses
+     * to stay. Alone is being the only member of the call once it has connected, or sharing it with nobody but
+     * other devices of our own. Before anybody answered the call is not connected, so a ring is never cut short.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun followAlone(rtcCall: MatrixRtcCall, timeout: Duration) {
-        combine(rtcCall.status, rtcCall.memberCount, _state, stayRequests) { status, memberCount, snapshot, stays ->
-            val isAlone = status is MatrixRtcCallStatus.Connected && (memberCount == 1 || snapshot?.isOnlyWithOwnDevices() == true)
-            if (isAlone) stays else null
+    private suspend fun followAlone(rtcCall: MatrixRtcCall) {
+        val isAlone = combine(rtcCall.status, rtcCall.memberCount, _state) { status, memberCount, snapshot ->
+            status is MatrixRtcCallStatus.Connected && (memberCount == 1 || snapshot?.isOnlyWithOwnDevices() == true)
+        }.distinctUntilChanged()
+        // What a wait is: null for none, else the time it runs for, and the stays so far so that one more restarts it.
+        combine(isAlone, preferences.map { it.aloneTimeout }.distinctUntilChanged(), stayRequests) { alone, chosen, stays ->
+            chosen?.duration?.takeIf { alone }?.let { it to stays }
         }
             .distinctUntilChanged()
-            .collectLatest { stays ->
-                if (stays == null) {
+            .collectLatest { wait ->
+                val timeout = wait?.first
+                if (timeout == null) {
                     updateState { it.copy(aloneDeadlineElapsedMs = null) }
                     return@collectLatest
                 }
@@ -991,7 +999,7 @@ internal class DefaultElementCallController(
         fun observe(block: suspend () -> Unit) = launch(start = CoroutineStart.UNDISPATCHED) { block() }
 
         observe { rtcCall.memberCount.collect { value -> updateState { it.copy(memberCount = value) } } }
-        options.aloneTimeout?.let { timeout -> if (isDirectCall) observe { followAlone(rtcCall, timeout) } }
+        if (options.aloneTimeout != null && isDirectCall) observe { followAlone(rtcCall) }
         observe { call.tiles.collect { value -> updateState { it.copy(roster = value) } } }
         observe { call.interruptions.collect { interruptionRecord.value = it } }
         keySpells.clear()

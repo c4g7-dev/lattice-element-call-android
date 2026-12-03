@@ -59,6 +59,8 @@ data class ElementCallOptions(
      * are told so with a countdown ([ElementCallSnapshot.aloneDeadlineElapsedMs]) and may stay, which starts it over,
      * or leave at once. When it runs out the call ends as [ElementCallEndReason.ALONE]. Null, as upstream: the call
      * ends the moment the other person leaves. Only DM calls: a room's call is never left for being alone in it.
+     * With a time, the user can choose another in the call's Preferences ([ElementCallPreferences.aloneTimeout]);
+     * this one holds until they do.
      */
     val aloneTimeout: Duration? = null,
 ) {

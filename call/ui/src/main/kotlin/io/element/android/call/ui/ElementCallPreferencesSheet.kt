@@ -28,10 +28,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.ui.preview.ElementCallPreview
 import io.element.android.call.ui.preview.PreviewsDayNight
 import io.element.android.call.ui.theme.ElementCallTheme
+import kotlinx.collections.immutable.toImmutableList
 
 /**
  * The call's Preferences, what every user can change (feature-hq 043 R9): Reactions, Sound effects and About. Developer
@@ -81,6 +83,23 @@ internal fun ElementCallPreferencesContent(state: ElementCallScreenState, modifi
                     )
                 },
                 testTag = ElementCallTestTags.PREFERENCES_EQUAL_GRID,
+            )
+        }
+        state.aloneTimeout?.let { chosen ->
+            val labels = mapOf(
+                ElementCallAloneTimeout.THREE_MINUTES to stringResource(R.string.element_call_preferences_alone_minutes, "3"),
+                ElementCallAloneTimeout.FIVE_MINUTES to stringResource(R.string.element_call_preferences_alone_minutes, "5"),
+                ElementCallAloneTimeout.TEN_MINUTES to stringResource(R.string.element_call_preferences_alone_minutes, "10"),
+                ElementCallAloneTimeout.NEVER to stringResource(R.string.element_call_preferences_alone_never),
+            )
+            ElementCallSettingsChoices(
+                title = stringResource(R.string.element_call_preferences_alone),
+                options = ElementCallAloneTimeout.entries.toImmutableList(),
+                selected = chosen,
+                label = labels::getValue,
+                description = stringResource(R.string.element_call_preferences_alone_description),
+                testTag = ElementCallTestTags::preferencesAloneTimeout,
+                onSelect = { state.eventSink(ElementCallScreenEvent.SetAloneTimeout(it)) },
             )
         }
         ElementCallSettingsSection(stringResource(R.string.element_call_preferences_sound_effects)) {

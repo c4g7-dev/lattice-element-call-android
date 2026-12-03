@@ -14,6 +14,14 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 _Nothing yet._
 
+## 0.1.2-intercom.8 - 2026-11-28
+
+- `ElementCallController` gains `setAloneTimeout`; a host with its own controller implements it.
+- `ElementCallPreferences` gains `aloneTimeout` (`ElementCallAloneTimeout`: 3, 5 or 10 minutes, or never; null where
+  `ElementCallOptions.aloneTimeout` is not set), and `ElementCallPreferencesStore` an `aloneTimeout` of its own with a
+  default that keeps nothing. The option's time is what holds until the user chooses one.
+- `ElementCallScreenState` gains `aloneTimeout`, `ElementCallScreenEvent` `SetAloneTimeout`.
+
 ## 0.1.2-intercom.7 - 2026-11-27
 
 - Needs the core `0.5.0-intercom.5`: `FfiCallKind.Direct` has a second field, `stayWhenAlone`.

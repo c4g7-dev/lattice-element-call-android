@@ -12,6 +12,8 @@ import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
 import io.element.android.call.api.rtc.MatrixRtcPlaybackVolume
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /** The user's in-call preferences, as they stand. */
 data class ElementCallPreferences(
@@ -34,6 +36,11 @@ data class ElementCallPreferences(
      * and kept from call to call.
      */
     val playbackVolumes: Map<MatrixRtcPlaybackSource, MatrixRtcPlaybackVolume> = emptyMap(),
+    /**
+     * InterCom: how long a DM call goes on once the other person has left it. Null where the host has not turned
+     * that on (`ElementCallOptions.aloneTimeout`): such a call ends at once, and there is nothing to choose.
+     */
+    val aloneTimeout: ElementCallAloneTimeout? = null,
 ) {
     companion object {
         /**
@@ -49,6 +56,22 @@ data class ElementCallPreferences(
             screenShare = MatrixRtcScreenShareOptions.DEFAULT,
             stageLayout = ElementCallStageLayout.AUTOMATIC,
         )
+    }
+}
+
+/** InterCom: how long a DM call waits for somebody to come back before it is left for the user. */
+enum class ElementCallAloneTimeout(val duration: Duration?) {
+    THREE_MINUTES(3.minutes),
+    FIVE_MINUTES(5.minutes),
+    TEN_MINUTES(10.minutes),
+
+    /** The call is never left for the user: they stay until they hang up. */
+    NEVER(null),
+    ;
+
+    companion object {
+        /** The choice for a time the host states, which is the nearest of these; five minutes for any other. */
+        fun of(duration: Duration): ElementCallAloneTimeout = entries.firstOrNull { it.duration == duration } ?: FIVE_MINUTES
     }
 }
 
@@ -87,6 +110,14 @@ interface ElementCallPreferencesStore {
     /** Only the volumes that are not the default; an implementation that keeps none plays everything as sent. */
     var playbackVolumes: Map<MatrixRtcPlaybackSource, MatrixRtcPlaybackVolume>
         get() = emptyMap()
+        set(value) = Unit
+
+    /**
+     * InterCom: the user's choice of how long a DM call waits alone, or null while they have made none: then it is
+     * the host's `ElementCallOptions.aloneTimeout`. An implementation that keeps nothing always has the host's.
+     */
+    var aloneTimeout: ElementCallAloneTimeout?
+        get() = null
         set(value) = Unit
 
     /**

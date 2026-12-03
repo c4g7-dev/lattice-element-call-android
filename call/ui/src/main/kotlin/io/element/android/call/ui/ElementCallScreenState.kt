@@ -7,6 +7,7 @@
 
 package io.element.android.call.ui
 
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallHandRequestFailure
 import io.element.android.call.api.ElementCallInterruption
@@ -216,6 +217,8 @@ data class ElementCallScreenState(
     val screenShare: MatrixRtcScreenShareOptions,
     /** How the stage arranges its tiles. */
     val stageLayout: ElementCallStageLayout,
+    /** InterCom: how long a DM call waits alone, for the Preferences sheet; null where the host has not turned that on. */
+    val aloneTimeout: ElementCallAloneTimeout?,
     /** How loud each user's voice and share is played here, where that is not as sent. */
     val playbackVolumes: ImmutableMap<MatrixRtcPlaybackSource, MatrixRtcPlaybackVolume>,
     /** The tile whose volume sheet is open, see [ElementCallScreenEvent.ShowTileVolume]; null when none is. */

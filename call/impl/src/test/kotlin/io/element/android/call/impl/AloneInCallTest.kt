@@ -8,6 +8,7 @@
 package io.element.android.call.impl
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.ElementCallOptions
@@ -50,6 +51,7 @@ class AloneInCallTest {
     private val rtcClient = FakeMatrixRtcClient()
     private val lifecycleListener = FakeElementCallLifecycleListener()
     private val platform = FakeElementCallPlatform(elapsedRealtimeMs = 10_000L)
+    private val preferencesStore = FakeElementCallPreferencesStore()
 
     @Test
     fun `a DM call asks the core to stay when the other person leaves, only with a time to wait`() = runTest {
@@ -199,6 +201,59 @@ class AloneInCallTest {
         assertThat(lifecycleListener.endReasons).containsExactly(ElementCallEndReason.SLOT_CLOSED)
     }
 
+    @Test
+    fun `the user's choice of the time is what the call waits, and is kept`() = runTest {
+        val controller = connectedCall(aloneTimeout = 5.minutes)
+        assertThat(controller.preferences.value.aloneTimeout).isEqualTo(ElementCallAloneTimeout.FIVE_MINUTES)
+        controller.setAloneTimeout(ElementCallAloneTimeout.TEN_MINUTES)
+        assertThat(preferencesStore.aloneTimeout).isEqualTo(ElementCallAloneTimeout.TEN_MINUTES)
+
+        rtcClient.lastCall!!.memberCount.value = 1
+        runCurrent()
+        assertThat(controller.state.value?.aloneDeadlineElapsedMs).isEqualTo(10_000L + 600_000L)
+        advanceTimeBy(9.minutes)
+        assertThat(controller.state.value).isNotNull()
+        advanceTimeBy(1.minutes + 1.seconds)
+        runCurrent()
+        assertThat(lifecycleListener.endReasons).containsExactly(ElementCallEndReason.ALONE)
+    }
+
+    @Test
+    fun `with never the call stays up alone, without a countdown, and the core is still asked to stay`() = runTest {
+        preferencesStore.aloneTimeout = ElementCallAloneTimeout.NEVER
+        val controller = connectedCall(aloneTimeout = 5.minutes)
+        assertThat(rtcClient.lastRoom?.lastKind).isEqualTo(MatrixRtcCallKind.Direct(ring = null, stayWhenAlone = true))
+        rtcClient.lastCall!!.memberCount.value = 1
+        advanceTimeBy(60.minutes)
+        assertThat(controller.state.value).isNotNull()
+        assertThat(controller.state.value?.aloneDeadlineElapsedMs).isNull()
+        assertThat(lifecycleListener.endReasons).isEmpty()
+    }
+
+    @Test
+    fun `changing the time while waiting starts the wait over with the new one`() = runTest {
+        val controller = connectedCall(aloneTimeout = 5.minutes)
+        rtcClient.lastCall!!.memberCount.value = 1
+        advanceTimeBy(4.minutes)
+
+        platform.elapsedRealtimeMs = 250_000L
+        controller.setAloneTimeout(ElementCallAloneTimeout.THREE_MINUTES)
+        runCurrent()
+        assertThat(controller.state.value?.aloneDeadlineElapsedMs).isEqualTo(250_000L + 180_000L)
+        controller.setAloneTimeout(ElementCallAloneTimeout.NEVER)
+        runCurrent()
+        assertThat(controller.state.value?.aloneDeadlineElapsedMs).isNull()
+    }
+
+    @Test
+    fun `where the host has not turned the wait on there is nothing to choose`() = runTest {
+        val controller = connectedCall(aloneTimeout = null)
+        assertThat(controller.preferences.value.aloneTimeout).isNull()
+        controller.setAloneTimeout(ElementCallAloneTimeout.TEN_MINUTES)
+        assertThat(controller.preferences.value.aloneTimeout).isNull()
+        assertThat(preferencesStore.aloneTimeout).isNull()
+    }
+
     /** A call that has joined and connected, with one other member in it. */
     private fun TestScope.connectedCall(
         aloneTimeout: Duration?,
@@ -216,7 +271,7 @@ class AloneInCallTest {
                 roomContext = ElementCallRoomContext(displayName = "A room", isDm = roomIsDm, members = emptyMap()),
             ),
             options = ElementCallOptions(aloneTimeout = aloneTimeout),
-            preferencesStore = FakeElementCallPreferencesStore(),
+            preferencesStore = preferencesStore,
             analytics = NoOpElementCallAnalytics,
         )
         controller.startCall(ElementCallData(roomId = A_ROOM_ID, isAudioCall = true, isStartingCall = isStartingCall))

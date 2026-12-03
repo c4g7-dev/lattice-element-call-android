@@ -8,6 +8,7 @@
 package io.element.android.call.ui
 
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallFailure
 import io.element.android.call.api.ElementCallHandRequestFailure
@@ -444,6 +445,7 @@ fun anElementCallScreenState(
     videoCodec: MatrixRtcVideoCodec = MatrixRtcVideoCodec.AUTO,
     screenShare: MatrixRtcScreenShareOptions = MatrixRtcScreenShareOptions.DEFAULT,
     stageLayout: ElementCallStageLayout = ElementCallStageLayout.AUTOMATIC,
+    aloneTimeout: ElementCallAloneTimeout? = ElementCallAloneTimeout.FIVE_MINUTES,
     playbackVolumes: Map<MatrixRtcPlaybackSource, MatrixRtcPlaybackVolume> = emptyMap(),
     volumeTile: CallTileData? = null,
     videoCodecs: List<MatrixRtcVideoCodec> = listOf(MatrixRtcVideoCodec.AUTO, MatrixRtcVideoCodec.VP8, MatrixRtcVideoCodec.H264, MatrixRtcVideoCodec.VP9),
@@ -520,6 +522,7 @@ fun anElementCallScreenState(
     videoCodec = videoCodec,
     screenShare = screenShare,
     stageLayout = stageLayout,
+    aloneTimeout = aloneTimeout,
     playbackVolumes = playbackVolumes.toImmutableMap(),
     volumeTile = volumeTile,
     videoCodecs = videoCodecs.toImmutableList(),

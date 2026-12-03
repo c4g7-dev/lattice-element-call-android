@@ -7,6 +7,7 @@
 
 package io.element.android.call.ui
 
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 
@@ -38,6 +39,9 @@ object ElementCallTestTags {
     const val ALONE_BANNER = "element_call_alone_banner"
     const val ALONE_STAY = "element_call_alone_stay"
     const val ALONE_LEAVE = "element_call_alone_leave"
+
+    /** InterCom: one choice of how long a DM call waits alone, in the Preferences sheet. */
+    fun preferencesAloneTimeout(timeout: ElementCallAloneTimeout): String = "element_call_preferences_alone_${timeout.name.lowercase()}"
 
     /** The settings menu's Preferences item and the sheet it opens (feature-hq 037, 043), named as iOS names them. */
     const val PREFERENCES = "element_call_preferences"

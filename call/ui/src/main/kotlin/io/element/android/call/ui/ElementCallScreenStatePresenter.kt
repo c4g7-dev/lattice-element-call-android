@@ -209,6 +209,7 @@ fun rememberElementCallScreenState(
             is ElementCallScreenEvent.SetVideoCodec -> controller.setVideoCodec(event.codec)
             is ElementCallScreenEvent.SetScreenShareOptions -> controller.setScreenShareOptions(event.options)
             is ElementCallScreenEvent.SetStageLayout -> controller.setStageLayout(event.layout)
+            is ElementCallScreenEvent.SetAloneTimeout -> controller.setAloneTimeout(event.timeout)
             is ElementCallScreenEvent.ShowTileVolume -> {
                 // Ours plays nothing here, and a callee still being rung is not a tile yet.
                 val tile = tiles.firstOrNull { it.tileId == event.tileId }
@@ -517,6 +518,7 @@ private fun ElementCallSnapshot?.toState(
     videoCodec = preferences.videoCodec,
     screenShare = preferences.screenShare,
     stageLayout = preferences.stageLayout,
+    aloneTimeout = preferences.aloneTimeout,
     playbackVolumes = preferences.playbackVolumes.toImmutableMap(),
     // Over a live call only, like every sheet of the call.
     volumeTile = volumeTile.takeIf { this?.connection == ElementCallConnection.Connected },

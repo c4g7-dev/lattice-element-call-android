@@ -10,6 +10,7 @@ package io.element.android.call.impl
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
 import io.element.android.call.api.ElementCallStageLayout
@@ -69,6 +70,10 @@ internal class DefaultElementCallPreferencesStore(context: Context) : ElementCal
         get() = prefs.getEnum(KEY_STAGE_LAYOUT, ElementCallPreferences.DEFAULT.stageLayout)
         set(value) = prefs.edit { putString(KEY_STAGE_LAYOUT, value.name) }
 
+    override var aloneTimeout: ElementCallAloneTimeout?
+        get() = prefs.getString(KEY_ALONE_TIMEOUT, null)?.let { name -> ElementCallAloneTimeout.entries.firstOrNull { it.name == name } }
+        set(value) = prefs.edit { if (value == null) remove(KEY_ALONE_TIMEOUT) else putString(KEY_ALONE_TIMEOUT, value.name) }
+
     override var playbackVolumes: Map<MatrixRtcPlaybackSource, MatrixRtcPlaybackVolume>
         get() = PlaybackVolumesCodec.decode(prefs.getStringSet(KEY_PLAYBACK_VOLUMES, null).orEmpty())
         set(value) = prefs.edit { putStringSet(KEY_PLAYBACK_VOLUMES, PlaybackVolumesCodec.encode(value)) }
@@ -101,6 +106,7 @@ internal class DefaultElementCallPreferencesStore(context: Context) : ElementCal
         private const val KEY_SCREEN_SHARE_FPS = "screen_share_fps"
         private const val KEY_SCREEN_SHARE_DEVICE_AUDIO = "screen_share_device_audio"
         private const val KEY_STAGE_LAYOUT = "stage_layout"
+        private const val KEY_ALONE_TIMEOUT = "alone_timeout"
         private const val KEY_SCREEN_SHARE_AUDIO_BITRATE = "screen_share_audio_bitrate"
         private const val KEY_PLAYBACK_VOLUMES = "playback_volumes"
         private const val KEY_MICROPHONE_MUTED = "microphone_muted"

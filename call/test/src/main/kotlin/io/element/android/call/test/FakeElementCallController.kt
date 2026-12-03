@@ -7,6 +7,7 @@
 
 package io.element.android.call.test
 
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallPreferences
@@ -177,6 +178,10 @@ class FakeElementCallController(
 
     override fun setStageLayout(layout: ElementCallStageLayout) {
         preferences.value = preferences.value.copy(stageLayout = layout)
+    }
+
+    override fun setAloneTimeout(timeout: ElementCallAloneTimeout) {
+        preferences.value = preferences.value.copy(aloneTimeout = timeout)
     }
 
     override fun setPlaybackVolume(source: MatrixRtcPlaybackSource, volume: MatrixRtcPlaybackVolume) {

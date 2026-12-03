@@ -9,7 +9,7 @@
 ## InterCom changes
 
 Branch `intercom`, based on the upstream tag `v0.1.2`; versions are `<upstream version>-intercom.<n>`. The artifacts
-are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.7`
+are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.8`
 into `~/.m2`, where the InterCom fork of Element X Android resolves them.
 
 The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.5`
@@ -24,7 +24,9 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   (`ElementCallController.stayInCall`), and *Leave now*. Somebody coming back ends the wait. When it runs out the
   call is left and the host is told `ElementCallEndReason.ALONE`. Alone is being the only member of a connected
   call, or sharing it only with other devices of one's own; a call that still rings is not alone, and a room's
-  call is never left this way. Without the option nothing changes: the core ends the call as before.
+  call is never left this way. Without the option nothing changes: the core ends the call as before. The user can
+  choose the time in the call's Preferences, 3, 5 or 10 minutes or never (`ElementCallPreferences.aloneTimeout`,
+  kept by the preferences store); the option's time holds until they do, and a change restarts a running wait.
 - **The camera's button has four states.** On and off as before; *blocked* when the permission was refused in this
   call, and *no device* on a phone without a camera, both drawn as the camera with a small red no-entry badge
   (`ElementCallCameraState`). A blocked camera's tap asks again, and where Android no longer asks the existing

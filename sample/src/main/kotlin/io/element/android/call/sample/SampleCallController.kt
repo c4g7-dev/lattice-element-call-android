@@ -8,6 +8,7 @@
 package io.element.android.call.sample
 
 import android.content.Context
+import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallPreferences
@@ -150,6 +151,8 @@ class SampleCallController(private val context: Context, private val scope: Coro
     override fun setVideoCodec(codec: MatrixRtcVideoCodec) = target.setVideoCodec(codec)
     override fun setScreenShareOptions(options: MatrixRtcScreenShareOptions) = target.setScreenShareOptions(options)
     override fun setStageLayout(layout: ElementCallStageLayout) = target.setStageLayout(layout)
+
+    override fun setAloneTimeout(timeout: ElementCallAloneTimeout) = target.setAloneTimeout(timeout)
     override fun setPlaybackVolume(source: MatrixRtcPlaybackSource, volume: MatrixRtcPlaybackVolume) = target.setPlaybackVolume(source, volume)
     override val videoCodecs: List<MatrixRtcVideoCodec> get() = target.videoCodecs
     override fun setSoundEffectsVolume(volume: Float) = target.setSoundEffectsVolume(volume)
