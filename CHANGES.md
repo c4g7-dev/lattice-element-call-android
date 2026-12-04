@@ -14,6 +14,17 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 _Nothing yet._
 
+## 0.1.2-intercom.9 - 2026-12-04
+
+- `ElementCallController` gains `setConnectionDetailsShown`, with a default that does nothing; `ElementCallSnapshot`
+  gains `connectionStats` (`ElementCallConnectionStats`: quality, ping and its last minute, loss, jitter, server,
+  encryption, what our camera and screen send), null until something was measured.
+- `MatrixRtcClient` gains `callServer` and `MatrixRtcMediaSession` `sendStats`, both with defaults that know nothing, for
+  a host with its own RTC client. `ElementCallStack` pings the call's server over TCP; a scripted client pings nothing.
+- `ElementCallScreenState` gains `connectionStats`, `signalLevel` and `focusedTileId`; `ElementCallScreenEvent` gains
+  `ExitFocus`, and a tap on a tile is now the stage's `TapTile(tileId)` (focusing it from three tiles on). Back leaves
+  fullscreen, then a focus, before it minimises the call.
+
 ## 0.1.2-intercom.8 - 2026-11-28
 
 - `ElementCallController` gains `setAloneTimeout`; a host with its own controller implements it.
