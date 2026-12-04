@@ -12,6 +12,7 @@ import app.cash.molecule.moleculeFlow
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallConnectionQuality
 import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallFailure
 import io.element.android.call.api.ElementCallRoomMember
@@ -957,6 +958,43 @@ class ElementCallScreenStateTest {
 
             changed.eventSink(ElementCallScreenEvent.DismissSettingsSheet)
             consumeItemsUntilPredicate { it.settingsSheet == null }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `Lattice - the signal bars open the connection's card, which asks for the details while it is open`() = runTest {
+        val stats = aConnectionStats(quality = ElementCallConnectionQuality.FAIR)
+        val controller = FakeElementCallController(initialState = aConnectedSnapshot().copy(connectionStats = stats))
+
+        moleculeFlow(RecompositionMode.Immediate) { rememberElementCallScreenState(controller, aNavigator()) }.test {
+            val closed = awaitItem()
+            assertThat(closed.signalLevel).isEqualTo(CallSignalLevel.FAIR)
+            assertThat(closed.connectionStats).isEqualTo(stats)
+            assertThat(controller.connectionDetailsShown).isEmpty()
+
+            closed.eventSink(ElementCallScreenEvent.Present(ElementCallSheet.CONNECTION))
+            val open = consumeItemsUntilPredicate { it.presentedSheet == ElementCallSheet.CONNECTION }.last()
+            assertThat(controller.connectionDetailsShown).containsExactly(true)
+
+            open.eventSink(ElementCallScreenEvent.DismissSheet)
+            consumeItemsUntilPredicate { it.presentedSheet == null }
+            assertThat(controller.connectionDetailsShown).containsExactly(true, false).inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `Lattice - the connection's card closes with the call`() = runTest {
+        val controller = FakeElementCallController(initialState = aConnectedSnapshot())
+
+        moleculeFlow(RecompositionMode.Immediate) { rememberElementCallScreenState(controller, aNavigator()) }.test {
+            awaitItem().eventSink(ElementCallScreenEvent.Present(ElementCallSheet.CONNECTION))
+            consumeItemsUntilPredicate { it.presentedSheet == ElementCallSheet.CONNECTION }
+            controller.state.value = controller.state.value?.copy(connection = ElementCallConnection.Ended)
+            val ended = consumeItemsUntilPredicate { it.presentedSheet == null }.last()
+            assertThat(ended.signalLevel).isNull()
+            assertThat(controller.connectionDetailsShown).containsExactly(true, false).inOrder()
             cancelAndIgnoreRemainingEvents()
         }
     }

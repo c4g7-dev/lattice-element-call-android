@@ -36,6 +36,7 @@ import io.element.android.call.api.rtc.MatrixRtcCallKind
 import io.element.android.call.api.rtc.MatrixRtcCallStatus
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
+import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
 import io.element.android.call.api.rtc.MatrixRtcGroupNotify
 import io.element.android.call.api.rtc.MatrixRtcInterruptions
 import io.element.android.call.api.rtc.MatrixRtcJoinException
@@ -67,6 +68,8 @@ import io.element.android.call.impl.audio.GENERIC_REACTION_SOUND
 import io.element.android.call.impl.audio.JoinLeaveSoundPolicy
 import io.element.android.call.impl.audio.RaisedHandSoundPolicy
 import io.element.android.call.impl.audio.voiceCue
+import io.element.android.call.impl.connection.CallConnectionMeter
+import io.element.android.call.impl.connection.CallServerPinger
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
@@ -139,8 +142,13 @@ internal class DefaultElementCallController(
     private val options: ElementCallOptions,
     private val preferencesStore: ElementCallPreferencesStore,
     private val analytics: ElementCallAnalytics,
+    /** Lattice: how the connection's ping is taken; none by default, for a stack with no network of its own. */
+    private val pinger: CallServerPinger = CallServerPinger.NONE,
 ) : ElementCallController {
     private val mutex = Mutex()
+
+    /** Lattice: whether the connection's card is open, see [setConnectionDetailsShown]. */
+    private val connectionDetailsShown = MutableStateFlow(false)
 
     private val _state = MutableStateFlow<ElementCallSnapshot?>(null)
 
@@ -615,6 +623,10 @@ internal class DefaultElementCallController(
         updateState { it.copy(isTileStatsVisible = !it.isTileStatsVisible) }
     }
 
+    override fun setConnectionDetailsShown(shown: Boolean) {
+        connectionDetailsShown.value = shown
+    }
+
     override fun setShowsReactions(shows: Boolean) = storedPreferences.setShowsReactions(shows)
 
     override fun setPlaysReactionSounds(plays: Boolean) = storedPreferences.setPlaysReactionSounds(plays)
@@ -921,6 +933,8 @@ internal class DefaultElementCallController(
         val wantsCamera = _state.value?.isCameraEnabled == true
 
         startObservers(joined, connected, attempt)
+        // Lattice: the codec the card names, Auto as what it stands for.
+        launch { followConnection(connected, if (videoCodec == MatrixRtcVideoCodec.AUTO) MatrixRtcVideoCodec.autoCodec else videoCodec) }
 
         // A video call starts with the camera on. The caller asked for video and the callee
         // answered a notification that said video, so making them find the camera button is
@@ -1052,6 +1066,60 @@ internal class DefaultElementCallController(
                     is MatrixRtcCallEvent.HandRaised -> playRaisedHandSound(event.memberId)
                     is MatrixRtcCallEvent.Reaction -> this@startObservers.receiveReaction(event, call.localMemberId)
                     else -> Unit
+                }
+            }
+        }
+    }
+
+    /**
+     * Lattice: how the connection is, for the signal bars and the card behind them, as on the desktop, for as long as the
+     * calling scope lives.
+     *
+     * The ping is taken every few seconds while the call is on screen and every second while the card is open, which is
+     * also the only time our camera and screen are asked what they send; nothing while the call is minimised, where no bar
+     * shows it. The losses and the jitter come with the receive counters the call polls anyway.
+     */
+    private suspend fun followConnection(call: MatrixRtcMediaSession, videoCodec: MatrixRtcVideoCodec) = coroutineScope {
+        val meter = CallConnectionMeter()
+        fun publish() {
+            val states = _state.value?.frameEncryption?.values.orEmpty()
+            val isEncrypted = if (states.isEmpty()) null else states.any { it == MatrixRtcFrameEncryptionState.OK }
+            val reading = meter.reading(platform.elapsedRealtimeMs(), isEncrypted, videoCodec)
+            updateState { it.copy(connectionStats = reading) }
+        }
+        launch {
+            call.receiveStats.collect { stats ->
+                meter.onReceiveStats(platform.elapsedRealtimeMs(), stats)
+                publish()
+            }
+        }
+        launch {
+            val server = rtcClient.callServer() ?: return@launch
+            meter.server = server.host
+            while (true) {
+                _state.first { it == null || it.isMaximized || connectionDetailsShown.value }
+                meter.onPing(platform.elapsedRealtimeMs(), pinger.ping(server))
+                publish()
+                // Opening the card pings at once rather than at the next turn.
+                val isShown = connectionDetailsShown.value
+                withTimeoutOrNull(if (isShown) DETAILED_PING_INTERVAL else PING_INTERVAL) {
+                    connectionDetailsShown.first { it && !isShown }
+                }
+            }
+        }
+        launch {
+            connectionDetailsShown.collectLatest { isShown ->
+                if (!isShown) {
+                    meter.forgetSending()
+                    publish()
+                    return@collectLatest
+                }
+                while (true) {
+                    val now = platform.elapsedRealtimeMs()
+                    meter.onSendStats(now, MatrixRtcStreamKind.CAMERA, call.sendStats(MatrixRtcStreamKind.CAMERA))
+                    meter.onSendStats(now, MatrixRtcStreamKind.SCREEN_SHARE, call.sendStats(MatrixRtcStreamKind.SCREEN_SHARE))
+                    publish()
+                    delay(DETAILED_PING_INTERVAL)
                 }
             }
         }
@@ -1238,6 +1306,10 @@ internal class DefaultElementCallController(
 
         /** How often audio levels reach the state, for everyone at once. See `startObservers`. */
         const val AUDIO_LEVEL_SAMPLE_MS = 100L
+
+        /** Lattice: how often the connection's ping is taken while the call is on screen, and while its card is open. */
+        val PING_INTERVAL = 5.seconds
+        val DETAILED_PING_INTERVAL = 1.seconds
 
         /**
          * How long to wait for the room context before deciding whether the far end rings. The

@@ -20,9 +20,12 @@ import io.element.android.call.api.rtc.MatrixRtcLocalState
 import io.element.android.call.api.rtc.MatrixRtcMediaSession
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
 import io.element.android.call.api.rtc.MatrixRtcPlaybackVolume
+import io.element.android.call.api.rtc.MatrixRtcQualityLimitation
 import io.element.android.call.api.rtc.MatrixRtcReceiveStats
 import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
+import io.element.android.call.api.rtc.MatrixRtcSendLayer
+import io.element.android.call.api.rtc.MatrixRtcSendStats
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcTileId
@@ -66,6 +69,7 @@ import org.matrix.rtc.FfiAudioSourceConfig
 import org.matrix.rtc.FfiLocalTrack
 import org.matrix.rtc.FfiMediaConstraints
 import org.matrix.rtc.FfiPublishOptions
+import org.matrix.rtc.FfiQualityLimitation
 import org.matrix.rtc.FfiStreamKind
 import org.matrix.rtc.FfiVideoCodecPreference
 import org.matrix.rtc.FfiVideoDetail
@@ -229,6 +233,38 @@ internal class RustMatrixRtcMediaSession(
 
     private val _receiveStats = MutableStateFlow<Map<MatrixRtcStreamRef, MatrixRtcReceiveStats>>(emptyMap())
     override val receiveStats: StateFlow<Map<MatrixRtcStreamRef, MatrixRtcReceiveStats>> = _receiveStats
+
+    override suspend fun sendStats(kind: MatrixRtcStreamKind): MatrixRtcSendStats? {
+        val track = when (kind) {
+            MatrixRtcStreamKind.CAMERA -> cameraTrack
+            MatrixRtcStreamKind.SCREEN_SHARE -> screenTrack
+            else -> null
+        } ?: return null
+        val stats = withContext(ffiDispatcher) {
+            // A track retracted in the meantime is dead, and says so by failing.
+            runCatchingExceptions { track.sendStats() }
+                .onFailure { Timber.w(it, "MatrixRTC: cannot read the send stats of $kind") }
+                .getOrNull()
+        } ?: return null
+        return MatrixRtcSendStats(
+            layers = stats.layers.map { layer ->
+                MatrixRtcSendLayer(
+                    rid = layer.rid,
+                    frameWidth = layer.frameWidth.toInt(),
+                    frameHeight = layer.frameHeight.toInt(),
+                    framesPerSecond = layer.framesPerSecond,
+                    bytesSent = layer.bytesSent.toLong(),
+                    isActive = layer.active,
+                    qualityLimitation = when (layer.qualityLimitation) {
+                        FfiQualityLimitation.NONE -> MatrixRtcQualityLimitation.NONE
+                        FfiQualityLimitation.CPU -> MatrixRtcQualityLimitation.CPU
+                        FfiQualityLimitation.BANDWIDTH -> MatrixRtcQualityLimitation.BANDWIDTH
+                        FfiQualityLimitation.OTHER -> MatrixRtcQualityLimitation.OTHER
+                    },
+                )
+            },
+        )
+    }
 
     /** Last logged frame-encryption state per member, so only transitions are logged. Event pump only. */
     private val lastFrameEncryption = mutableMapOf<String, MatrixRtcFrameEncryptionState>()

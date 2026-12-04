@@ -68,6 +68,13 @@ interface MatrixRtcMediaSession : AutoCloseable {
     val receiveStats: StateFlow<Map<MatrixRtcStreamRef, MatrixRtcReceiveStats>>
 
     /**
+     * Lattice: what our own video of [kind] (the camera or the screen) sends right now, layer by layer; null when it is
+     * not published or has not said. One call to the core each time: asked once a second while the connection's card is
+     * open, never more.
+     */
+    suspend fun sendStats(kind: MatrixRtcStreamKind): MatrixRtcSendStats? = null
+
+    /**
      * Declare which tiles the UI currently composes - on screen or within reach of it.
      *
      * What the stats poll is bounded to, so a call of two hundred costs one round trip a second for
@@ -335,4 +342,28 @@ data class MatrixRtcReceiveStats(
      */
     val concealedFraction: Float?
         get() = if (totalSamplesReceived <= 0L) null else (concealedSamples.toDouble() / totalSamplesReceived).toFloat()
+}
+
+/** Lattice: what one of our video tracks sends, one entry per simulcast layer. */
+data class MatrixRtcSendStats(val layers: List<MatrixRtcSendLayer>)
+
+/** One layer of a video track we send, with its cumulative counters. */
+data class MatrixRtcSendLayer(
+    /** The layer's name in the simulcast ("f", "h", "q"), or empty without simulcast. */
+    val rid: String,
+    val frameWidth: Int,
+    val frameHeight: Int,
+    val framesPerSecond: Double,
+    val bytesSent: Long,
+    /** Whether the layer is sent at all: the server turns off the ones nobody needs. */
+    val isActive: Boolean,
+    val qualityLimitation: MatrixRtcQualityLimitation,
+)
+
+/** Why the encoder sends less than it was asked to. */
+enum class MatrixRtcQualityLimitation {
+    NONE,
+    CPU,
+    BANDWIDTH,
+    OTHER,
 }

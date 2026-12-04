@@ -101,7 +101,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallConnectionQuality
 import io.element.android.call.api.ElementCallHandRequestFailure
+import io.element.android.call.api.ElementCallInterruption
 import io.element.android.call.api.audio.CallAudioDeviceType
 import io.element.android.call.ui.preview.ElementCallPreview
 import io.element.android.call.ui.preview.PreviewsDayNight
@@ -383,6 +385,7 @@ fun ElementCallScreen(
     when (state.presentedSheet) {
         ElementCallSheet.MORE -> ElementCallMoreSheet(state = state)
         ElementCallSheet.REACTIONS -> ElementCallReactionPicker(state = state)
+        ElementCallSheet.CONNECTION -> ElementCallConnectionSheet(state = state)
         null -> Unit
     }
     state.handRequestFailure?.let { failure ->
@@ -538,14 +541,26 @@ private fun CallTopBar(state: ElementCallScreenState, modifier: Modifier = Modif
                 // than on what is left of it.
                 .padding(horizontal = TOP_BAR_BUTTON_ROOM),
         ) {
-            Text(
-                text = state.roomName ?: state.spotlightTile?.displayName ?: "",
-                style = ElementCallTheme.typography.bodyLgMedium,
-                color = ElementCallTheme.colors.textPrimary,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Lattice: the connection's bars beside the name, as the desktop's beside the call; they open its card.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = state.roomName ?: state.spotlightTile?.displayName ?: "",
+                    style = ElementCallTheme.typography.bodyLgMedium,
+                    color = ElementCallTheme.colors.textPrimary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                state.signalLevel?.let { level ->
+                    CallSignalBarsButton(
+                        level = level,
+                        isJudged = state.connectionStats != null,
+                        onClick = { state.eventSink(ElementCallScreenEvent.Present(ElementCallSheet.CONNECTION)) },
+                        modifier = Modifier.padding(start = 2.dp),
+                    )
+                }
+            }
             if (state.connection is ElementCallConnection.Calling) CallingLabel(isAudioCall = state.isAudioCall)
         }
     }
@@ -991,3 +1006,29 @@ private val TOP_BAR_BUTTON_ROOM = 52.dp
 internal fun ElementCallScreenPreview(@PreviewParameter(ElementCallScreenStatePreviewParam::class) state: ElementCallScreenState) = ElementCallPreview {
     ElementCallScreen(state = state)
 }
+
+// Lattice: the connection's bars beside the call's name, at each level, and before anything was measured.
+@PreviewsDayNight
+@Composable
+internal fun CallTopBarPreview() = ElementCallPreview {
+    Column(modifier = Modifier.background(ElementCallTheme.colors.bgCanvas)) {
+        CallTopBar(anElementCallScreenState(participants = aSmallGroup(), roomName = "Lounge"))
+        CallTopBar(anElementCallScreenState(participants = aSmallGroup(), roomName = "Lounge", connectionStats = aConnectionStats()))
+        CallTopBar(
+            anElementCallScreenState(
+                participants = aSmallGroup(),
+                roomName = "Lounge",
+                connectionStats = aConnectionStats(quality = ElementCallConnectionQuality.FAIR),
+            )
+        )
+        CallTopBar(
+            anElementCallScreenState(
+                participants = aSmallGroup(),
+                roomName = "Weekly planning, harbour office and everyone else",
+                connectionStats = aConnectionStats(quality = ElementCallConnectionQuality.POOR),
+            )
+        )
+        CallTopBar(anElementCallScreenState(participants = aSmallGroup(), roomName = "Lounge", interruptions = listOf(ElementCallInterruption.OwnMedia)))
+    }
+}
+

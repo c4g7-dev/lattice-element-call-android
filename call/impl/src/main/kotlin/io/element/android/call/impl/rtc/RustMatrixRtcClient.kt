@@ -9,12 +9,14 @@ package io.element.android.call.impl.rtc
 
 import android.content.Context
 import io.element.android.call.api.ElementCallDispatchers
+import io.element.android.call.api.rtc.MatrixRtcCallServer
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcRoom
 import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.id.RoomId
+import io.element.android.call.impl.connection.callServerOf
 import io.element.android.call.impl.util.runCatchingExceptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.matrix.rtc.FfiMembershipFormat
 import org.matrix.rtc.FfiRoomOptions
 import org.matrix.rtc.MatrixBackend
@@ -102,6 +105,17 @@ internal class RustMatrixRtcClient(
 
     override fun supportedVideoCodecs(): List<MatrixRtcVideoCodec> = videoCodecs
 
+    /** Asked once and kept: a homeserver lists the same call service for as long as the app runs, near enough. */
+    private var callServer: MatrixRtcCallServer? = null
+
+    override suspend fun callServer(): MatrixRtcCallServer? {
+        callServer?.let { return it }
+        val transports = runCatchingExceptions { withTimeoutOrNull(CALL_SERVER_TIMEOUT_MS) { backend.rtcTransports() } }
+            .onFailure { Timber.w(it, "MatrixRTC: cannot read the RTC transports for the call server") }
+            .getOrNull() ?: return null
+        return callServerOf(transports).also { callServer = it }
+    }
+
     private fun MatrixRtcMembershipFormat.toFfi(): FfiMembershipFormat = when (this) {
         MatrixRtcMembershipFormat.MSC -> FfiMembershipFormat.MSC
         MatrixRtcMembershipFormat.ROOM_STATE -> FfiMembershipFormat.ROOM_STATE
@@ -110,5 +124,8 @@ internal class RustMatrixRtcClient(
     private companion object {
         /** The core logs which subject it is still waiting on; this turns a hang into a failure. */
         const val SEEDING_TIMEOUT_MS = 30_000L
+
+        /** The connection's card does without a server name sooner than it waits for one. */
+        const val CALL_SERVER_TIMEOUT_MS = 10_000L
     }
 }

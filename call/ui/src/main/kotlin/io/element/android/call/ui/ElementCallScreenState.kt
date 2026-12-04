@@ -9,6 +9,7 @@ package io.element.android.call.ui
 
 import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallConnectionStats
 import io.element.android.call.api.ElementCallHandRequestFailure
 import io.element.android.call.api.ElementCallInterruption
 import io.element.android.call.api.ElementCallStageLayout
@@ -173,6 +174,10 @@ data class ElementCallScreenState(
     val isReactionControlEnabled: Boolean,
     /** The service interruptions list, held until a cause has lasted a moment (034 R13, R35). */
     val interruptions: ImmutableList<ElementCallInterruption>,
+    /** Lattice: how the connection is, for the card behind the signal bars; null before anything was measured. */
+    val connectionStats: ElementCallConnectionStats?,
+    /** Lattice: what the signal bars in the top bar show; null where they are not shown, before the call is connected. */
+    val signalLevel: CallSignalLevel?,
     /** Off while our homeserver is unreachable: a raise could not reach anyone (034 R15). */
     val isRaiseHandEnabled: Boolean,
     /** A raise or lower that failed, to tell the user about (009 R22). */

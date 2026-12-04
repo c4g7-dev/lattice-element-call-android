@@ -113,6 +113,12 @@ interface ElementCallController {
     /** Show or hide the per-tile debug readout; only with [ElementCallOptions.isDeveloperModeEnabled]. See [ElementCallSnapshot.isTileStatsVisible]. */
     fun toggleTileStats()
 
+    /**
+     * Lattice: whether the connection's card is open. While it is, [ElementCallSnapshot.connectionStats] is measured every
+     * second and tells what our camera and screen send; otherwise the ping is taken every few seconds, for the bars.
+     */
+    fun setConnectionDetailsShown(shown: Boolean) = Unit
+
     /** [ElementCallOptions.isDeveloperModeEnabled], for the screen. */
     val isDeveloperModeEnabled: Boolean
 

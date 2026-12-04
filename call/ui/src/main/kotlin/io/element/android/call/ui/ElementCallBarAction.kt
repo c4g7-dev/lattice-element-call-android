@@ -32,6 +32,9 @@ sealed interface ElementCallBarSlot {
 enum class ElementCallSheet {
     MORE,
     REACTIONS,
+
+    /** Lattice: the connection's card, from the signal bars in the top bar. */
+    CONNECTION,
 }
 
 internal fun extraActions(

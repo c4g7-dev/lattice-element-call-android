@@ -36,4 +36,13 @@ interface MatrixRtcClient {
      * (feature-hq 043 R15). The core's answer, not the platform's media codec list: the core encodes with its own encoders.
      */
     fun supportedVideoCodecs(): List<MatrixRtcVideoCodec>
+
+    /**
+     * Lattice: the call server the connection's card names and pings: the host and port of the LiveKit service the room's
+     * transports list first, or null where there is none or it cannot be read.
+     */
+    suspend fun callServer(): MatrixRtcCallServer? = null
 }
+
+/** Lattice: where the call's server is, for the connection's card: the host it names and the port it pings. */
+data class MatrixRtcCallServer(val host: String, val port: Int)

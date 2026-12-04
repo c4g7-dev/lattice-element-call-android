@@ -8,6 +8,7 @@
 package io.element.android.call.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -109,9 +110,16 @@ fun rememberElementCallScreenState(
         val isStale = when (presentedSheet) {
             ElementCallSheet.MORE -> extraActions.toBarSlot() != ElementCallBarSlot.More
             ElementCallSheet.REACTIONS -> ElementCallBarAction.REACTIONS !in extraActions
+            ElementCallSheet.CONNECTION -> false
             null -> false
         }
         if (!isConnected || isStale) presentedSheet = null
+    }
+    // Lattice: the card asks for the connection's details every second, and only while it is open.
+    val isConnectionCardOpen = presentedSheet == ElementCallSheet.CONNECTION
+    DisposableEffect(controller, isConnectionCardOpen) {
+        if (isConnectionCardOpen) controller.setConnectionDetailsShown(true)
+        onDispose { if (isConnectionCardOpen) controller.setConnectionDetailsShown(false) }
     }
     // While a DM call rings, the chrome stays up and a tap on the stage leaves it there (030 R19).
     val isRinging = current?.connection is ElementCallConnection.Calling || current?.connection is ElementCallConnection.RingNotSent
@@ -503,6 +511,10 @@ private fun ElementCallSnapshot?.toState(
     isReactionControlEnabled = this?.signalling !is MatrixRtcSignallingHealth.Unreachable,
     // Over a live call only: a failed one has its own screen.
     interruptions = this?.interruptions?.takeIf { connection == ElementCallConnection.Connected } ?: persistentListOf(),
+    connectionStats = this?.connectionStats,
+    signalLevel = this?.let {
+        signalLevelOf(connection = it.connection, interruptions = it.interruptions, ownConnection = it.ownTile?.connection, stats = it.connectionStats)
+    },
     handRequestFailure = this?.handRequestFailure,
     pictureInPictureTileId = pictureInPictureTileId,
     // The call screen's own Activity knows, and sets it on the way out.

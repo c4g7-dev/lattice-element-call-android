@@ -10,6 +10,7 @@ package io.element.android.call.ui
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallConnectionStats
 import io.element.android.call.api.ElementCallFailure
 import io.element.android.call.api.ElementCallHandRequestFailure
 import io.element.android.call.api.ElementCallInterruption
@@ -453,6 +454,7 @@ fun anElementCallScreenState(
     isDeveloperModeEnabled: Boolean = false,
     isReactionControlEnabled: Boolean = true,
     presentedSheet: ElementCallSheet? = null,
+    connectionStats: ElementCallConnectionStats? = null,
     eventSink: (ElementCallScreenEvent) -> Unit = {},
 ) = ElementCallScreenState(
     connection = connection,
@@ -507,6 +509,8 @@ fun anElementCallScreenState(
     isRaiseHandEnabled = isRaiseHandEnabled,
     isReactionControlEnabled = isReactionControlEnabled,
     interruptions = interruptions.toImmutableList(),
+    connectionStats = connectionStats,
+    signalLevel = signalLevelOf(connection = connection, interruptions = interruptions, ownConnection = null, stats = connectionStats),
     handRequestFailure = handRequestFailure,
     // Nothing to report where a tile is drawn to: a preview has no window to grow out of.
     pictureInPictureTileId = null,

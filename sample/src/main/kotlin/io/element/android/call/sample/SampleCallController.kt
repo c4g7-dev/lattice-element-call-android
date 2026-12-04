@@ -141,6 +141,7 @@ class SampleCallController(private val context: Context, private val scope: Coro
     override fun selectAudioDevice(device: CallAudioDevice) = target.selectAudioDevice(device)
     override fun setMaximized(maximized: Boolean) = target.setMaximized(maximized)
     override fun toggleTileStats() = target.toggleTileStats()
+    override fun setConnectionDetailsShown(shown: Boolean) = target.setConnectionDetailsShown(shown)
     override val isDeveloperModeEnabled: Boolean get() = target.isDeveloperModeEnabled
     override val preferences: StateFlow<ElementCallPreferences> =
         current.flatMapLatest { it.preferences }.stateIn(scope, SharingStarted.Eagerly, ElementCallPreferences.DEFAULT)

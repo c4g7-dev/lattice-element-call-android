@@ -198,6 +198,13 @@ class FakeElementCallController(
         soundEffectsVolumeSampleCount++
     }
 
+    /** Every [setConnectionDetailsShown], in order. */
+    val connectionDetailsShown = mutableListOf<Boolean>()
+
+    override fun setConnectionDetailsShown(shown: Boolean) {
+        connectionDetailsShown += shown
+    }
+
     override fun toggleTileStats() {
         toggleTileStatsCount++
     }

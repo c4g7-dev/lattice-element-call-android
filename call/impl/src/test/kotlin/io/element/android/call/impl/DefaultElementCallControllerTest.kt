@@ -11,6 +11,7 @@ import android.content.Intent
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.element.android.call.api.ElementCallConnection
+import io.element.android.call.api.ElementCallConnectionQuality
 import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallEndReason
 import io.element.android.call.api.ElementCallFailure
@@ -28,6 +29,7 @@ import io.element.android.call.api.rtc.MatrixRtcCallEnd
 import io.element.android.call.api.rtc.MatrixRtcCallEvent
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallKind
+import io.element.android.call.api.rtc.MatrixRtcCallServer
 import io.element.android.call.api.rtc.MatrixRtcCallStatus
 import io.element.android.call.api.rtc.MatrixRtcConnectionLossReason
 import io.element.android.call.api.rtc.MatrixRtcConnectionState
@@ -42,12 +44,15 @@ import io.element.android.call.api.rtc.MatrixRtcMediaPhase
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
 import io.element.android.call.api.rtc.MatrixRtcPlaybackVolume
+import io.element.android.call.api.rtc.MatrixRtcQualityLimitation
 import io.element.android.call.api.rtc.MatrixRtcReactionKind
 import io.element.android.call.api.rtc.MatrixRtcReceiveStats
 import io.element.android.call.api.rtc.MatrixRtcRing
 import io.element.android.call.api.rtc.MatrixRtcRingPhase
 import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
+import io.element.android.call.api.rtc.MatrixRtcSendLayer
+import io.element.android.call.api.rtc.MatrixRtcSendStats
 import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
@@ -57,6 +62,7 @@ import io.element.android.call.api.rtc.MatrixRtcUnableToDecrypt
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.id.UserId
 import io.element.android.call.impl.audio.CallSoundEffect
+import io.element.android.call.impl.connection.CallServerPinger
 import io.element.android.call.test.A_ROOM_ID
 import io.element.android.call.test.A_USER_ID
 import io.element.android.call.test.FakeElementCallLifecycleListener
@@ -2546,6 +2552,98 @@ class DefaultElementCallControllerTest {
         assertThat(renderer.played).containsExactly(CallSoundEffect.DEAFEN, CallSoundEffect.UNDEAFEN, CallSoundEffect.LEAVE).inOrder()
     }
 
+    @Test
+    fun `Lattice - the connection's loss and jitter reach the state from the receive counters`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(rtcClient = rtcClient)
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        val call = rtcClient.lastCall?.lastMediaSession!!
+        val voice = MatrixRtcStreamRef("aRemoteMemberId", MatrixRtcStreamKind.MICROPHONE)
+
+        call.receiveStats.value = mapOf(voice to A_RECEIVE_STATS)
+        runCurrent()
+        // One reading has nothing to compare with.
+        assertThat(controller.state.value?.connectionStats).isNull()
+
+        call.receiveStats.value = mapOf(voice to A_RECEIVE_STATS.copy(packetsReceived = 1_296, packetsLost = 4, jitter = 0.012))
+        runCurrent()
+        val stats = controller.state.value?.connectionStats!!
+        assertThat(stats.lossInPercent).isWithin(0.001f).of(4f)
+        assertThat(stats.jitterMs).isEqualTo(12)
+        assertThat(stats.quality).isEqualTo(ElementCallConnectionQuality.FAIR)
+        // Nobody's frames seen yet, no server known: neither is told.
+        assertThat(stats.isEndToEndEncrypted).isNull()
+        assertThat(stats.server).isNull()
+        assertThat(stats.videoCodec).isEqualTo(MatrixRtcVideoCodec.autoCodec)
+    }
+
+    @Test
+    fun `Lattice - the call server is pinged every few seconds on screen, every second with the card open, never minimised`() = runTest {
+        val rtcClient = FakeMatrixRtcClient().apply { callServer = MatrixRtcCallServer("livekit-jwt.call.example.org", 443) }
+        var pings = 0
+        val controller = createController(rtcClient = rtcClient, pinger = { pings++; 42 })
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        assertThat(pings).isEqualTo(1)
+        val stats = controller.state.value?.connectionStats!!
+        assertThat(stats.pingMs).isEqualTo(42)
+        assertThat(stats.server).isEqualTo("livekit-jwt.call.example.org")
+        assertThat(stats.quality).isEqualTo(ElementCallConnectionQuality.GOOD)
+
+        advanceTimeBy(DefaultElementCallController.PING_INTERVAL + 1.milliseconds)
+        assertThat(pings).isEqualTo(2)
+        // Opening the card pings at once, then every second.
+        controller.setConnectionDetailsShown(true)
+        runCurrent()
+        assertThat(pings).isEqualTo(3)
+        advanceTimeBy(DefaultElementCallController.DETAILED_PING_INTERVAL + 1.milliseconds)
+        assertThat(pings).isEqualTo(4)
+
+        controller.setConnectionDetailsShown(false)
+        controller.setMaximized(false)
+        advanceTimeBy(DefaultElementCallController.PING_INTERVAL * 3)
+        assertThat(pings).isEqualTo(4)
+        // Back on screen, at once.
+        controller.setMaximized(true)
+        runCurrent()
+        assertThat(pings).isEqualTo(5)
+    }
+
+    @Test
+    fun `Lattice - what our camera sends is asked only while the card is open`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(rtcClient = rtcClient)
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        val call = rtcClient.lastCall?.lastMediaSession!!
+        call.sendStats[MatrixRtcStreamKind.CAMERA] = MatrixRtcSendStats(
+            layers = listOf(MatrixRtcSendLayer("f", 1280, 720, 30.0, 125_000, isActive = true, qualityLimitation = MatrixRtcQualityLimitation.BANDWIDTH)),
+        )
+        advanceTimeBy(10.seconds)
+        assertThat(call.sendStatsCount).isEqualTo(0)
+
+        controller.setConnectionDetailsShown(true)
+        runCurrent()
+        // The camera and the screen, once each.
+        assertThat(call.sendStatsCount).isEqualTo(2)
+        val camera = controller.state.value?.connectionStats?.camera!!
+        assertThat(camera.width).isEqualTo(1280)
+        assertThat(camera.framesPerSecond).isEqualTo(30)
+        assertThat(camera.limitation).isEqualTo(MatrixRtcQualityLimitation.BANDWIDTH)
+        assertThat(controller.state.value?.connectionStats?.screenShare).isNull()
+
+        advanceTimeBy(DefaultElementCallController.DETAILED_PING_INTERVAL + 1.milliseconds)
+        assertThat(call.sendStatsCount).isEqualTo(4)
+
+        // Closed: nothing else was measured, so nothing is left to show.
+        controller.setConnectionDetailsShown(false)
+        runCurrent()
+        assertThat(controller.state.value?.connectionStats).isNull()
+        advanceTimeBy(10.seconds)
+        assertThat(call.sendStatsCount).isEqualTo(4)
+    }
+
     private fun TestScope.createController(
         rtcClient: FakeMatrixRtcClient = FakeMatrixRtcClient(),
         audioDeviceController: FakeCallAudioDeviceController = FakeCallAudioDeviceController(),
@@ -2565,6 +2663,7 @@ class DefaultElementCallControllerTest {
         isSfuFallbackEnabled: Boolean = false,
         isDeveloperModeEnabled: Boolean = true,
         preferencesStore: FakeElementCallPreferencesStore = FakeElementCallPreferencesStore(membershipFormat = membershipFormat),
+        pinger: CallServerPinger = CallServerPinger.NONE,
     ): DefaultElementCallController {
         val controller = DefaultElementCallController(
             scope = backgroundScope,
@@ -2583,6 +2682,7 @@ class DefaultElementCallControllerTest {
             ),
             preferencesStore = preferencesStore,
             analytics = NoOpElementCallAnalytics,
+            pinger = pinger,
         )
         controller.startCall(ElementCallData(roomId = A_ROOM_ID, isAudioCall = isAudioCall, isStartingCall = isStartingCall))
         runCurrent()

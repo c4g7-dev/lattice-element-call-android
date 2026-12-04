@@ -89,6 +89,10 @@ object ElementCallTestTags {
     const val CONTROLS_MORE = "controlsMore"
     const val MORE_SHEET = "moreSheet"
 
+    /** Lattice: the connection's signal bars in the top bar, and the sheet they open. */
+    const val SIGNAL_BARS = "signalBars"
+    const val CONNECTION_SHEET = "connectionSheet"
+
     /** The hand and the share, as the bar's own control or as the More sheet's row. */
     const val RAISED_HAND = "raisedHand"
     const val SCREEN_SHARE = "screenShare"

@@ -23,6 +23,8 @@ import io.element.android.call.api.audio.CallAudioDeviceController
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.impl.audio.DefaultAudioFocus
 import io.element.android.call.impl.audio.DefaultCallAudioDeviceController
+import io.element.android.call.impl.connection.CallServerPinger
+import io.element.android.call.impl.connection.TcpCallServerPinger
 import io.element.android.call.impl.rtc.MatrixRtcFfi
 import io.element.android.call.impl.rtc.RustMatrixRtcClient
 import kotlinx.coroutines.CoroutineScope
@@ -122,6 +124,8 @@ class ElementCallStack private constructor(
                 options = options,
                 preferencesStore = preferencesStore ?: DefaultElementCallPreferencesStore(context),
                 analytics = analytics,
+                // Lattice: only the Rust core's calls have a server to ping; a scripted one has none.
+                pinger = if (this.rtcClient == null) TcpCallServerPinger(dispatchers.io) else CallServerPinger.NONE,
             )
             return ElementCallStack(controller, options).also { ElementCallStackRegistry.register(it) }
         }

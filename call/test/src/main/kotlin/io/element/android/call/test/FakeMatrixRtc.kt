@@ -13,6 +13,7 @@ import io.element.android.call.api.rtc.MatrixRtcCallEnd
 import io.element.android.call.api.rtc.MatrixRtcCallEvent
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallKind
+import io.element.android.call.api.rtc.MatrixRtcCallServer
 import io.element.android.call.api.rtc.MatrixRtcCallStatus
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
@@ -29,6 +30,7 @@ import io.element.android.call.api.rtc.MatrixRtcReceiveStats
 import io.element.android.call.api.rtc.MatrixRtcRoom
 import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
+import io.element.android.call.api.rtc.MatrixRtcSendStats
 import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
@@ -74,6 +76,11 @@ class FakeMatrixRtcClient(
     val connectivityReports = mutableListOf<Boolean>()
 
     override fun signallingHealth(): Flow<MatrixRtcSignallingHealth> = signalling
+
+    /** What [callServer] answers: none, by default, so that nothing is pinged. */
+    var callServer: MatrixRtcCallServer? = null
+
+    override suspend fun callServer(): MatrixRtcCallServer? = callServer
 
     override fun reportConnectivity(isOnline: Boolean) {
         connectivityReports += isOnline
@@ -280,6 +287,18 @@ class FakeMatrixRtcMediaSession(
     override val audioLevels = MutableStateFlow(emptyMap<String, MatrixRtcAudioLevel>())
 
     override val receiveStats = MutableStateFlow(emptyMap<MatrixRtcStreamRef, MatrixRtcReceiveStats>())
+
+    /** What [sendStats] answers for each kind; nothing by default. */
+    val sendStats = mutableMapOf<MatrixRtcStreamKind, MatrixRtcSendStats>()
+
+    /** How many times [sendStats] was asked. */
+    var sendStatsCount = 0
+        private set
+
+    override suspend fun sendStats(kind: MatrixRtcStreamKind): MatrixRtcSendStats? {
+        sendStatsCount++
+        return sendStats[kind]
+    }
 
     /** Every set [setComposedTiles] was given, in order. */
     val composedTiles = mutableListOf<Set<MatrixRtcTileId>>()
