@@ -19,12 +19,17 @@ import org.junit.runner.RunWith
 import sergio.sastre.composable.preview.scanner.android.AndroidPreviewInfo
 import sergio.sastre.composable.preview.scanner.core.preview.ComposablePreview
 
-/** Local only (not committed): renders the named previews, to look at them. */
+/**
+ * Lattice: renders only the previews of Lattice's own views, to look at them without recording every preview:
+ * `./gradlew :tests:uitests:recordPaparazziDebug --tests ui.LatticeRenderTest`. The images have the names the shards give them.
+ */
 object LatticeRenderPreviews : TestParameterValuesProvider() {
     private val names = listOf(
         "CallTopBarPreview",
         "CallSignalBarsButtonPreview",
         "ElementCallConnectionCardPreview",
+        "CallFocusPreview",
+        "CallFocusLandscapePreview",
     )
 
     override fun provideValues(context: Context): List<ComposablePreview<AndroidPreviewInfo>> =

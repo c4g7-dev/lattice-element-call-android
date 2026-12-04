@@ -929,6 +929,101 @@ class ElementCallScreenStateTest {
         }
     }
 
+    /** Lattice: a tap on a tile focuses it after the tap's wait, as a click does on the desktop; Back and its button return. */
+    @Test
+    fun `Lattice - a tap on a tile focuses it, the heroes join the strip, and it ends on the way back or when it leaves`() = runTest {
+        val controller = FakeElementCallController(
+            initialState = aConnectedSnapshot(
+                participants = listOf(
+                    aCameraParticipant(A_LOCAL_MEMBER_ID, isLocal = true, isCameraMuted = false),
+                    aSharingParticipant(A_REMOTE_MEMBER_ID),
+                    aCameraParticipant(ANOTHER_REMOTE_MEMBER_ID, isLocal = false, isCameraMuted = false),
+                ),
+            ),
+        )
+
+        moleculeFlow(RecompositionMode.Immediate) { rememberElementCallScreenState(controller, aNavigator()) }.test {
+            val initial = awaitItem()
+            assertThat(initial.focusedTileId).isNull()
+            assertThat(initial.spotlightTileId).isEqualTo("$A_REMOTE_MEMBER_ID#SCREEN_SHARE")
+
+            val tappedAt = currentTime
+            initial.eventSink(StageChromeEvent.TapTile(ANOTHER_REMOTE_MEMBER_ID))
+            val focused = consumeItemsUntilPredicate { it.focusedTileId == ANOTHER_REMOTE_MEMBER_ID }.last()
+            assertThat(currentTime - tappedAt).isEqualTo(CHROME_TAP_DELAY_MS)
+            // The focused tile is the large one; the share is an ordinary tile of the strip; the chrome is as it was.
+            assertThat(focused.spotlightTileId).isEqualTo(ANOTHER_REMOTE_MEMBER_ID)
+            assertThat(focused.heroes).isEmpty()
+            assertThat(focused.gridTiles.map { it.tileId })
+                .containsExactly(A_LOCAL_MEMBER_ID, "$A_REMOTE_MEMBER_ID#SCREEN_SHARE", A_REMOTE_MEMBER_ID)
+            assertThat(focused.isStageChromeVisible).isEqualTo(initial.isStageChromeVisible)
+
+            // A tap on another tile of the strip focuses that one instead.
+            focused.eventSink(StageChromeEvent.TapTile("$A_REMOTE_MEMBER_ID#SCREEN_SHARE"))
+            val share = consumeItemsUntilPredicate { it.focusedTileId == "$A_REMOTE_MEMBER_ID#SCREEN_SHARE" }.last()
+
+            share.eventSink(ElementCallScreenEvent.ExitFocus)
+            val back = consumeItemsUntilPredicate { it.focusedTileId == null }.last()
+            assertThat(back.heroes).containsExactly("$A_REMOTE_MEMBER_ID#SCREEN_SHARE")
+
+            back.eventSink(StageChromeEvent.TapTile(ANOTHER_REMOTE_MEMBER_ID))
+            consumeItemsUntilPredicate { it.focusedTileId == ANOTHER_REMOTE_MEMBER_ID }
+            controller.state.value = controller.state.value?.copy(
+                roster = listOf(aTile(A_LOCAL_MEMBER_ID), aTile(A_REMOTE_MEMBER_ID, MatrixRtcTileKind.SCREEN_SHARE), aTile(A_REMOTE_MEMBER_ID)).previewRoster(),
+            )
+            consumeItemsUntilPredicate { it.focusedTileId == null }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** Lattice: what is already large is not focused: a tap there, or on a call of two, is still the stage's tap. */
+    @Test
+    fun `Lattice - a tap on the spotlight, on the focused tile or in a call of two toggles the chrome and focuses nothing`() = runTest {
+        val controller = FakeElementCallController(initialState = aConnectedSnapshot(participants = twoCameras()))
+
+        moleculeFlow(RecompositionMode.Immediate) { rememberElementCallScreenState(controller, aNavigator()) }.test {
+            val initial = awaitItem()
+            initial.eventSink(StageChromeEvent.StageAppeared(isLandscape = false))
+            initial.eventSink(StageChromeEvent.TapTile(A_REMOTE_MEMBER_ID))
+            val toggled = consumeItemsUntilPredicate { !it.isStageChromeVisible }.last()
+            assertThat(toggled.focusedTileId).isNull()
+
+            controller.state.value = aConnectedSnapshot(participants = twoCameras() + aSharingParticipant(ANOTHER_REMOTE_MEMBER_ID))
+            val withShare = consumeItemsUntilPredicate { it.spotlightTileId == "$ANOTHER_REMOTE_MEMBER_ID#SCREEN_SHARE" }.last()
+            withShare.eventSink(StageChromeEvent.TapTile("$ANOTHER_REMOTE_MEMBER_ID#SCREEN_SHARE"))
+            val shown = consumeItemsUntilPredicate { it.isStageChromeVisible }.last()
+            assertThat(shown.focusedTileId).isNull()
+
+            shown.eventSink(StageChromeEvent.TapTile(A_REMOTE_MEMBER_ID))
+            val focused = consumeItemsUntilPredicate { it.focusedTileId == A_REMOTE_MEMBER_ID }.last()
+            focused.eventSink(StageChromeEvent.TapTile(A_REMOTE_MEMBER_ID))
+            val hidden = consumeItemsUntilPredicate { !it.isStageChromeVisible }.last()
+            assertThat(hidden.focusedTileId).isEqualTo(A_REMOTE_MEMBER_ID)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** Lattice: a double tap on a tile goes fullscreen without focusing it first, and fullscreen keeps the focus under it. */
+    @Test
+    fun `Lattice - a double tap on a tile goes fullscreen and focuses nothing`() = runTest {
+        val controller = FakeElementCallController(
+            initialState = aConnectedSnapshot(
+                participants = twoCameras() + aCameraParticipant(ANOTHER_REMOTE_MEMBER_ID, isLocal = false, isCameraMuted = false),
+            ),
+        )
+
+        moleculeFlow(RecompositionMode.Immediate) { rememberElementCallScreenState(controller, aNavigator()) }.test {
+            val initial = awaitItem()
+            initial.eventSink(StageChromeEvent.TapTile(A_REMOTE_MEMBER_ID))
+            initial.eventSink(ElementCallScreenEvent.ToggleFullscreen(A_REMOTE_MEMBER_ID))
+            val entered = consumeItemsUntilPredicate { it.fullscreenTileId == A_REMOTE_MEMBER_ID }.last()
+            advanceTimeBy(CHROME_TAP_DELAY_MS * 2)
+            runCurrent()
+            assertThat(entered.focusedTileId).isNull()
+            expectNoEvents()
+        }
+    }
+
     private fun twoCameras() = listOf(
         aCameraParticipant(A_LOCAL_MEMBER_ID, isLocal = true, isCameraMuted = false),
         aCameraParticipant(A_REMOTE_MEMBER_ID, isLocal = false, isCameraMuted = false),

@@ -127,6 +127,8 @@ internal fun CallStage(
     arrangement: CallStageArrangement? = null,
 ) {
     val chosen = arrangement ?: when {
+        // Lattice: a focused tile large, the others in a strip, whatever the call's own arrangement.
+        state.focusedTileId != null -> CallStageArrangement.Focus
         state.isEqualGrid -> CallStageArrangement.EqualGrid
         SmallCallLayout.applies(state.tiles) -> CallStageArrangement.SmallCall
         else -> CallStageArrangement.RankedGrid
@@ -162,6 +164,10 @@ internal fun CallStage(
     val downStoppedScroll = remember { BooleanRef(false) }
     val onTap = {
         if (!downStoppedScroll.value) state.eventSink(StageChromeEvent.TapStage)
+    }
+    // Lattice: a tile's own tap, which focuses it where there is something to focus, else is the stage's.
+    val onTileTap = { tileId: String ->
+        if (!downStoppedScroll.value) state.eventSink(StageChromeEvent.TapTile(tileId))
     }
     // The stage clips to its bounds so a grid tile passing under the spotlight is still drawn up to
     // the edge (R27). Screen readers read the spotlight first, then the grid in order (R69).
@@ -204,7 +210,8 @@ internal fun CallStage(
         val spotlightTileId = state.spotlightTileId
         // The listen-mode speaker is a keyed sibling like any grid tile, so promotion is a slide and
         // never a remount (R37); the hero stack is a pager over tiles that are never in the grid (R17).
-        val stickyTileId = (state.spotlight as? CallSpotlight.Choice.Speaker)?.tileId
+        // Lattice: so is a focused tile, which slides from the strip to the large slot and back.
+        val stickyTileId = state.focusedTileId ?: (state.spotlight as? CallSpotlight.Choice.Speaker)?.tileId
         // Fullscreen is a placement over the arrangement, not an arrangement: the grid's rects and
         // its scroll offset are untouched, so leaving returns to the position it had (003 R63, 000 R26).
         val fullscreenId = state.fullscreenTileId
@@ -469,7 +476,7 @@ internal fun CallStage(
                 onExit = onExit,
                 isArrival = tile.tileId !in knownIds && !isRingHandover,
                 stats = state.tileStats(tile, slot.rect),
-                onTap = if (isOwnFloatingTile || isRinging) NoOp else onTap,
+                onTap = if (isOwnFloatingTile || isRinging) NoOp else { -> onTileTap(tile.tileId) },
                 allowsFullscreen = !isOwnFloatingTile && !isRinging,
                 isLandscapeStage = metrics.isLandscape,
                 drag = ownDrag.takeIf { slot.appearance == CallTileAppearance.Floating },
@@ -587,7 +594,27 @@ internal fun CallStage(
 
         // Anchored to the spotlight *slot* rather than to whoever is in it, so it stays put while
         // people move through the slot underneath it; not drawn without one (open question Q1).
-        if (spotlightRect != null && fullscreenId == null) {
+        // Lattice: on a focused tile, its way to fullscreen and the way back to every tile, as on the desktop, with the chrome.
+        val focusedId = state.focusedTileId
+        if (spotlightRect != null && fullscreenId == null && focusedId != null) {
+            // In the part of the tile the chrome leaves free: held sideways the control bar floats over its bottom.
+            val buttonsRect = Rect(
+                left = spotlightRect.left,
+                top = spotlightRect.top,
+                right = minOf(spotlightRect.right, floatingArea.right).coerceAtLeast(spotlightRect.left),
+                bottom = minOf(spotlightRect.bottom, floatingArea.bottom).coerceAtLeast(spotlightRect.top),
+            )
+            Box(modifier = Modifier.animatedSlot(buttonsRect, isSticky = true, scrollOffset = scrollOffset).zIndex(OVERLAY_Z_INDEX)) {
+                FocusedTileButtons(
+                    isVisible = state.isStageChromeVisible,
+                    onExpand = { state.eventSink(ElementCallScreenEvent.ToggleFullscreen(focusedId)) },
+                    onBack = { state.eventSink(ElementCallScreenEvent.ExitFocus) },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp),
+                )
+            }
+        } else if (spotlightRect != null && fullscreenId == null) {
             Box(modifier = Modifier.animatedSlot(spotlightRect, isSticky = true, scrollOffset = scrollOffset).zIndex(OVERLAY_Z_INDEX)) {
                 MemberCountPill(
                     count = state.memberCount,

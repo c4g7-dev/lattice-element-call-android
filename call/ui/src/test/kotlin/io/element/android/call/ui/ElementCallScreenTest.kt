@@ -545,7 +545,9 @@ class ElementCallScreenTest : RobolectricTest() {
         mainClock.advanceTimeBy(1_000)
         own.performTouchInput { doubleClick() }
         waitForIdle()
-        assertThat(events.recorded().filter { it is StageChromeEvent.TapStage || it is ElementCallScreenEvent.ToggleFullscreen }).isEmpty()
+        assertThat(
+            events.recorded().filter { it is StageChromeEvent.TapStage || it is StageChromeEvent.TapTile || it is ElementCallScreenEvent.ToggleFullscreen }
+        ).isEmpty()
     }
 
     /** From three people our tile is an inline card cropped to 4:3, and fullscreen is where we see all of what we send (019 R14). */
@@ -568,7 +570,7 @@ class ElementCallScreenTest : RobolectricTest() {
         events.clear()
         own.performTouchInput { doubleClick() }
         waitForIdle()
-        events.assertList(listOf(StageChromeEvent.TapStage, ElementCallScreenEvent.ToggleFullscreen(A_LOCAL_MEMBER_ID)))
+        events.assertList(listOf(StageChromeEvent.TapTile(A_LOCAL_MEMBER_ID), ElementCallScreenEvent.ToggleFullscreen(A_LOCAL_MEMBER_ID)))
     }
 
     /** Dropped after a slow drag, our floating tile goes to the corner it was let go nearest (019 R21). */
@@ -699,9 +701,12 @@ class ElementCallScreenTest : RobolectricTest() {
 
     private fun EventsRecorder<ElementCallScreenEvent>.moves() = recorded().filterIsInstance<SmallCallEvent.MoveOwnTile>().map { it.corner }
 
-    /** A tap on a tile is the stage's tap, sent on its touch-up; a double tap is fullscreen and no second tap (014 R14, R16). */
+    /**
+     * A tap on a tile is the tile's tap, sent on its touch-up, which the presenter makes the stage's where there is nothing to
+     * focus; a double tap is fullscreen and no second tap (014 R14, R16).
+     */
     @Test
-    fun `a tap on a tile taps the stage and a double tap goes fullscreen`() = runAndroidComposeUiTest<ComponentActivity> {
+    fun `a tap on a tile taps the tile and a double tap goes fullscreen`() = runAndroidComposeUiTest<ComponentActivity> {
         val events = EventsRecorder<ElementCallScreenEvent>()
         setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
@@ -714,14 +719,14 @@ class ElementCallScreenTest : RobolectricTest() {
         events.clear()
         tile.performTouchInput { click() }
         waitForIdle()
-        events.assertList(listOf(StageChromeEvent.TapStage))
+        events.assertList(listOf(StageChromeEvent.TapTile(A_REMOTE_MEMBER_ID)))
 
         // Past the double-tap timeout, so the next touch is a new gesture rather than the second half of this one.
         mainClock.advanceTimeBy(1_000)
         events.clear()
         tile.performTouchInput { doubleClick() }
         waitForIdle()
-        events.assertList(listOf(StageChromeEvent.TapStage, ElementCallScreenEvent.ToggleFullscreen(A_REMOTE_MEMBER_ID)))
+        events.assertList(listOf(StageChromeEvent.TapTile(A_REMOTE_MEMBER_ID), ElementCallScreenEvent.ToggleFullscreen(A_REMOTE_MEMBER_ID)))
     }
 
     /** A swipe up a grid long enough to scroll is the user's scroll toward the end, and its rest is reported (014 R18, R20). */
@@ -749,6 +754,7 @@ class ElementCallScreenTest : RobolectricTest() {
         assertThat(chromeEvents.last()).isEqualTo(StageChromeEvent.ScrollIdle)
         assertThat(chromeEvents).doesNotContain(StageChromeEvent.UserScrolled(towardEnd = false))
         assertThat(chromeEvents).doesNotContain(StageChromeEvent.TapStage)
+        assertThat(chromeEvents.filterIsInstance<StageChromeEvent.TapTile>()).isEmpty()
     }
 
     /** A tap in the gap between two tiles reaches neither and is still the stage's tap (014 R14). */
@@ -777,5 +783,32 @@ class ElementCallScreenTest : RobolectricTest() {
         onRoot().performTouchInput { click(gap) }
         waitForIdle()
         events.assertList(listOf(StageChromeEvent.TapStage))
+    }
+
+    /** Lattice: a focused tile's buttons go fullscreen and back to every tile; Back does the same as the second. */
+    @Test
+    fun `Lattice - a focused tile's buttons expand it and go back, and so does Back`() = runAndroidComposeUiTest<ComponentActivity> {
+        val events = EventsRecorder<ElementCallScreenEvent>()
+        setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                ElementCallScreen(
+                    state = anElementCallScreenState(
+                        participants = listOf(aLocalParticipant(), aRemoteParticipant()) + (1..3).map { aCrowdParticipant(it) },
+                        focusedTileId = A_REMOTE_MEMBER_ID,
+                        eventSink = events,
+                    ),
+                )
+            }
+        }
+        waitForIdle()
+
+        events.clear()
+        onNodeWithTag(ElementCallTestTags.FOCUS_EXPAND).performClick()
+        onNodeWithTag(ElementCallTestTags.FOCUS_BACK).performClick()
+        runOnUiThread { activity!!.onBackPressedDispatcher.onBackPressed() }
+        waitForIdle()
+        events.assertList(
+            listOf(ElementCallScreenEvent.ToggleFullscreen(A_REMOTE_MEMBER_ID), ElementCallScreenEvent.ExitFocus, ElementCallScreenEvent.ExitFocus)
+        )
     }
 }

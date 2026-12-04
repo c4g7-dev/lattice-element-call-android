@@ -75,5 +75,7 @@
     <string name="element_call_connection_mbps">%1$s Mbps</string>
     <string name="element_call_connection_limited_bandwidth">Held back by the network</string>
     <string name="element_call_connection_limited_cpu">Held back by the phone</string>
+    <!-- Lattice: a focused tile, shown large with the others in a strip, and the way back to every tile. -->
+    <string name="element_call_a11y_exit_focus">Show everyone</string>
     <string name="element_call_connection_measuring">Measuring the connection…</string>
 </resources>

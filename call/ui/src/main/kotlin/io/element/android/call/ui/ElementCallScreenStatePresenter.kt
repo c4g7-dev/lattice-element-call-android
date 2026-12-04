@@ -135,6 +135,11 @@ fun rememberElementCallScreenState(
     // The tile whose volume sheet is open. Saved like a settings sheet, and closed when its tile leaves.
     var volumeTileId by rememberSaveable { mutableStateOf<String?>(null) }
     var isFullscreenChromeVisible by rememberSaveable { mutableStateOf(false) }
+    // Lattice: the tile shown large with the others in a strip; saved and ended like fullscreen.
+    var focusedTileId by rememberSaveable { mutableStateOf<String?>(null) }
+    val canFocus = canFocusIn(tiles)
+    // The tile already shown large without a focus, whose tap is the stage's: the spotlight's, which the equal grid has not.
+    val largeTileId = spotlight.tileId.takeIf { preferences.stageLayout != ElementCallStageLayout.EQUAL_GRID }
     // The stage's chrome (spec 014). Not saved: a rotation resets it (R12), and minimizing or Picture
     // in Picture disposes this presenter, so coming back starts from the orientation's start (R29).
     var stageChrome by remember { mutableStateOf(ElementCallChromeVisibility.Initial) }
@@ -157,6 +162,8 @@ fun rememberElementCallScreenState(
             isFullscreenChromeVisible = false
             applyStageChrome(ElementCallChromeVisibility.Event.FullscreenEnded(byDeparture = true))
         }
+        // The focused tile left, or the call became one the stage shows whole anyway.
+        if (focusedTileId != null && (!canFocusIn(tiles) || tiles.none { it.tileId == focusedTileId })) focusedTileId = null
     }
     LaunchedEffect(spotlight, heroes) {
         when (spotlight) {
@@ -264,19 +271,24 @@ fun rememberElementCallScreenState(
                 isFullscreenChromeVisible = false
                 applyStageChrome(ElementCallChromeVisibility.Event.FullscreenEnded(byDeparture = false))
             }
-            StageChromeEvent.TapStage -> {
+            ElementCallScreenEvent.ExitFocus -> focusedTileId = null
+            StageChromeEvent.TapStage, is StageChromeEvent.TapTile -> {
                 if (isRinging) return
                 pendingReturn.cancel()
+                // Lattice: a tap on a tile that is not already large focuses it, as a click does on the desktop.
+                val toFocus = (event as? StageChromeEvent.TapTile)?.tileId?.takeIf { tileId ->
+                    canFocus && fullscreenTileId == null && tileId != focusedTileId && (focusedTileId != null || tileId != largeTileId)
+                }
                 // A second tap inside the wait is the other half of a double tap.
                 if (pendingTap.isActive) {
                     pendingTap.cancel()
                 } else {
                     pendingTap.job = chromeScope.launch {
                         delay(CHROME_TAP_DELAY_MS)
-                        if (fullscreenTileId != null) {
-                            isFullscreenChromeVisible = !isFullscreenChromeVisible
-                        } else {
-                            applyStageChrome(ElementCallChromeVisibility.Event.Tap)
+                        when {
+                            fullscreenTileId != null -> isFullscreenChromeVisible = !isFullscreenChromeVisible
+                            toFocus != null -> focusedTileId = toFocus
+                            else -> applyStageChrome(ElementCallChromeVisibility.Event.Tap)
                         }
                     }
                 }
@@ -345,12 +357,16 @@ fun rememberElementCallScreenState(
     // The equal grid spotlights nobody: every hero is an ordinary tile of it. The choice above still runs, for
     // Picture in Picture and the minimised tile to follow.
     val isEqualGrid = preferences.stageLayout == ElementCallStageLayout.EQUAL_GRID
+    // Lattice: a focused tile is the only large one, so the heroes are ordinary tiles of the strip, as in the equal grid.
+    val focused = focusedTileId?.takeIf { id -> canFocus && tiles.any { it.tileId == id } }
+    val isFlat = isEqualGrid || focused != null
     return current.toState(
         videoFrames = videoFrames,
-        tiles = if (isEqualGrid) tiles.map { if (it.isHero) it.copy(isHero = false) else it }.toImmutableList() else tiles,
-        spotlight = if (isEqualGrid) CallSpotlight.Choice.None else spotlight,
+        tiles = if (isFlat) tiles.map { if (it.isHero) it.copy(isHero = false) else it }.toImmutableList() else tiles,
+        spotlight = if (isFlat) CallSpotlight.Choice.None else spotlight,
         fullscreenTileId = fullscreenTileId,
         isFullscreenChromeVisible = isFullscreenChromeVisible,
+        focusedTileId = focused,
         isStageChromeVisible = tiles.isEmpty() || isRinging || stageChrome.isVisible,
         ownTileCorner = spotlightMemory.ownTileCorner,
         pictureInPictureTileId = pictureInPictureTileId,
@@ -452,6 +468,7 @@ private fun ElementCallSnapshot?.toState(
     spotlight: CallSpotlight.Choice,
     fullscreenTileId: String?,
     isFullscreenChromeVisible: Boolean,
+    focusedTileId: String?,
     isStageChromeVisible: Boolean,
     ownTileCorner: ElementCallOwnTileCorner,
     pictureInPictureTileId: String?,
@@ -501,6 +518,7 @@ private fun ElementCallSnapshot?.toState(
     spotlight = spotlight,
     fullscreenTileId = fullscreenTileId,
     isFullscreenChromeVisible = isFullscreenChromeVisible,
+    focusedTileId = focusedTileId,
     isStageChromeVisible = isStageChromeVisible,
     ownTileCorner = ownTileCorner,
     isHandRaised = this?.ownTile?.handRaisedAtMs != null,
@@ -539,3 +557,13 @@ private fun ElementCallSnapshot?.toState(
     isDeveloperModeEnabled = isDeveloperModeEnabled,
     eventSink = eventSink,
 )
+
+/** Lattice: the fewest tiles that a focus is offered for. One or two already fill the stage, edge to edge or nearly. */
+internal const val MIN_FOCUS_TILES = 3
+
+/**
+ * Lattice: whether a tile can be focused: from three tiles on, a ringing callee not counted, as it is no tile of the call;
+ * never while one other person fills the stage edge to edge, which is as large as a tile gets.
+ */
+internal fun canFocusIn(tiles: List<CallTileData>): Boolean =
+    tiles.count { it.ring == null } >= MIN_FOCUS_TILES && !SmallCallLayout.isFullBleed(tiles)

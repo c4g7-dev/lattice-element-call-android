@@ -172,6 +172,52 @@ class CallStageLayoutTest {
         assertThat(CallTileVisibility.forRect(wellAbove, viewport, wasLive = true)).isEqualTo(CallTileVisibility.Paused)
     }
 
+    @Test
+    fun `Lattice - a focused tile takes the width and all the height one row of the strip leaves above the controls`() {
+        val layout = focus(focused = "t2", gridTiles = aCrowd(6), metrics = PORTRAIT)
+
+        val tileWidth = (WIDTH - 2 * MARGIN - 2 * GAP) / 3
+        val tileHeight = tileWidth * 3 / 4
+        val focusHeight = HEIGHT - CLEARANCE - MARGIN - GAP - tileHeight
+        assertThat(layout.spotlightTileId).isEqualTo("t2")
+        assertThat(layout.spotlight).isEqualTo(Rect(0f, 0f, WIDTH, focusHeight))
+        // The others, three to a row, the first row right under it; nothing of the focused tile in the strip, nothing hidden.
+        assertThat(layout.tiles.keys).containsExactly("t0", "t1", "t3", "t4", "t5").inOrder()
+        assertThat(layout.hiddenTileIds).isEmpty()
+        assertThat(layout.tiles.getValue("t0").top).isWithin(TOLERANCE).of(focusHeight + GAP)
+        assertThat(layout.tiles.getValue("t0").width).isWithin(TOLERANCE).of(tileWidth)
+        assertThat(layout.tiles.getValue("t1").left).isWithin(TOLERANCE).of(MARGIN + tileWidth + GAP)
+        assertThat(layout.tiles.getValue("t4").top).isWithin(TOLERANCE).of(focusHeight + GAP + tileHeight + GAP)
+        // One row fits without scrolling; the second scrolls up under the focused tile.
+        assertThat(focus(focused = "t0", gridTiles = aCrowd(4), metrics = PORTRAIT).maxScroll(HEIGHT)).isWithin(TOLERANCE).of(0f)
+        assertThat(layout.maxScroll(HEIGHT)).isWithin(TOLERANCE).of(tileHeight + GAP)
+    }
+
+    @Test
+    fun `Lattice - held sideways the strip is a column of three on the trailing side, and the focused tile has the rest`() {
+        val layout = focus(focused = "t0", gridTiles = aCrowd(5), metrics = LANDSCAPE)
+
+        val tileHeight = (WIDTH - 2 * MARGIN - 2 * GAP) / 3
+        val tileWidth = tileHeight * 4 / 3
+        val columnLeft = HEIGHT - MARGIN - tileWidth
+        assertThat(layout.spotlight).isEqualTo(Rect(0f, 0f, columnLeft - GAP, WIDTH))
+        assertThat(layout.tiles.values.map { it.left }.toSet()).containsExactly(columnLeft)
+        assertThat(layout.tiles.getValue("t1").top).isEqualTo(MARGIN)
+        assertThat(layout.tiles.getValue("t2").top).isWithin(TOLERANCE).of(MARGIN + tileHeight + GAP)
+    }
+
+    @Test
+    fun `Lattice - a short stage leaves the focused tile half its height at least`() {
+        val short = PORTRAIT.copy(width = 280f, height = 300f)
+        val layout = focus(focused = "t0", gridTiles = aCrowd(3), metrics = short)
+
+        assertThat(layout.spotlight!!.height).isWithin(TOLERANCE).of(150f)
+    }
+
+    private fun focus(focused: String, gridTiles: List<String>, metrics: CallStageMetrics) = CallStageArrangement.Focus.compute(
+        CallStageLayout.Input(gridTileIds = gridTiles, spotlightTileId = focused, heroIds = emptyList(), metrics = metrics),
+    )
+
     private fun rankedGrid(
         gridTiles: List<String>,
         spotlight: String? = null,

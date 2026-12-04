@@ -93,6 +93,10 @@ object ElementCallTestTags {
     const val SIGNAL_BARS = "signalBars"
     const val CONNECTION_SHEET = "connectionSheet"
 
+    /** Lattice: a focused tile's buttons, to fullscreen and back to every tile. */
+    const val FOCUS_EXPAND = "focusExpand"
+    const val FOCUS_BACK = "focusBack"
+
     /** The hand and the share, as the bar's own control or as the More sheet's row. */
     const val RAISED_HAND = "raisedHand"
     const val SCREEN_SHARE = "screenShare"

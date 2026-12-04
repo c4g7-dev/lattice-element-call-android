@@ -156,6 +156,12 @@ data class ElementCallScreenState(
     /** Whether the fullscreen HUD is shown: hidden on entry, toggled by a single tap (000 R8, R9). */
     val isFullscreenChromeVisible: Boolean,
     /**
+     * Lattice: the [CallTileData.tileId] shown large with the others in a strip, as a click does on the desktop; null when
+     * none is. Purely local, like fullscreen: it ends when the tile leaves or the call gets too small to need it. While a
+     * tile is focused, [tiles] carries no hero and [spotlight] no choice: the focused tile is the one in the spotlight.
+     */
+    val focusedTileId: String? = null,
+    /**
      * Whether the stage's chrome is shown: in landscape the top bar and the control bar, in portrait
      * the control bar alone (spec 014 R1, R30). Always true until there is a stage to look at (R13).
      */
@@ -236,7 +242,7 @@ data class ElementCallScreenState(
     val isDeveloperModeEnabled: Boolean,
     val eventSink: (ElementCallScreenEvent) -> Unit,
 ) {
-    val spotlightTileId: String? get() = spotlight.tileId
+    val spotlightTileId: String? get() = focusedTileId ?: spotlight.tileId
 
     /** How loud [tile] is played here: its user's voice, or their share's audio. */
     fun playbackVolume(tile: CallTileData): MatrixRtcPlaybackVolume = playbackVolumes[tile.playbackSource] ?: MatrixRtcPlaybackVolume.DEFAULT

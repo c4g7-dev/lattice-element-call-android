@@ -225,6 +225,10 @@ private fun CallScreenWindow(
         spotlightMemory = spotlightMemory,
         isStageMounted = maximizedState.currentState || maximizedState.targetState,
     )
+    // Before the call's own screen, whose Back (out of fullscreen, out of a focus) is then asked first.
+    if (current.isMaximized) {
+        BackHandler(onBack = onMinimize)
+    }
     MaximizedCall(
         visibleState = maximizedState,
         controller = controller,
@@ -242,9 +246,6 @@ private fun CallScreenWindow(
         )
     }
 
-    if (current.isMaximized) {
-        BackHandler(onBack = onMinimize)
-    }
 }
 
 internal class CallPermissions(

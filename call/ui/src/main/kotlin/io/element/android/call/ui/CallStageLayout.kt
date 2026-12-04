@@ -61,6 +61,9 @@ internal fun interface CallStageArrangement {
 
         /** Every tile the same size, filling the stage, shares shown whole; nothing spotlit. */
         val EqualGrid: CallStageArrangement = CallStageArrangement(EqualGridLayout::compute)
+
+        /** Lattice: one tile large, the others in a strip under it or beside it, as a click on a tile does on the desktop. */
+        val Focus: CallStageArrangement = CallStageArrangement(::computeFocus)
     }
 }
 
@@ -199,6 +202,55 @@ private fun computeRankedGrid(input: CallStageLayout.Input): CallStageLayout {
         contentHeight = placed.contentHeight,
         hiddenTileIds = hidden,
         heroStack = heroStack,
+    )
+}
+
+/** Lattice: the strip of a focus holds this many tiles side by side in portrait, and shows this many in landscape. */
+internal const val FOCUS_STRIP_TILES = 3
+
+/** Lattice: the focused tile keeps at least this share of the stage's height, however short the stage. */
+internal const val FOCUS_MIN_SHARE = 0.5f
+
+/**
+ * Lattice: a focus, as on the desktop: the focused tile ([CallStageLayout.Input.spotlightTileId]) large and sticky, the
+ * others in a strip of [FOCUS_STRIP_TILES] that scrolls on its own.
+ *
+ * Portrait: the focused tile is the stage's full width and every bit of its height that one row of the strip, under it,
+ * leaves above the control bar; further rows scroll up under it. Landscape: the strip is one column on the trailing side
+ * showing three tiles, and the focused tile takes the rest, at the full height. The strip's tiles are 4:3 like the grid's.
+ */
+private fun computeFocus(input: CallStageLayout.Input): CallStageLayout {
+    val metrics = input.metrics
+    val focusedId = input.spotlightTileId ?: return computeRankedGrid(input)
+    if (metrics.width <= 0f || metrics.height <= 0f) return CallStageLayout.Empty
+    val others = input.gridTileIds.filterNot { it == focusedId }
+    val gap = metrics.gap
+    val margin = metrics.margin
+    val placed = if (metrics.isLandscape) {
+        val tileHeight = (metrics.height - 2 * margin - (FOCUS_STRIP_TILES - 1) * gap) / FOCUS_STRIP_TILES
+        val tileWidth = tileHeight * metrics.tileAspect
+        val columnLeft = metrics.width - margin - tileWidth
+        val rows = placeRows(others, columns = 1, left = columnLeft, top = margin, tileWidth = tileWidth, tileHeight = tileHeight, gap = gap)
+        val focusRight = if (others.isEmpty()) metrics.width else columnLeft - gap
+        Placement(rows.tiles, rows.positions, Rect(0f, 0f, focusRight, metrics.height), contentHeight(rows.bottom, metrics))
+    } else {
+        val tileWidth = (metrics.width - 2 * margin - (FOCUS_STRIP_TILES - 1) * gap) / FOCUS_STRIP_TILES
+        val tileHeight = tileWidth / metrics.tileAspect
+        val stripHeight = if (others.isEmpty()) 0f else gap + tileHeight
+        val focusHeight = (metrics.height - metrics.controlsClearance - margin - stripHeight)
+            .coerceAtLeast(metrics.height * FOCUS_MIN_SHARE)
+            .coerceAtMost(metrics.height)
+        val rows = placeRows(others, FOCUS_STRIP_TILES, left = margin, top = focusHeight + gap, tileWidth = tileWidth, tileHeight = tileHeight, gap = gap)
+        Placement(rows.tiles, rows.positions, Rect(0f, 0f, metrics.width, focusHeight), contentHeight(rows.bottom, metrics))
+    }
+    return CallStageLayout(
+        tiles = placed.tiles,
+        gridPositions = placed.positions,
+        spotlight = placed.spotlight,
+        spotlightTileId = focusedId,
+        contentHeight = placed.contentHeight,
+        hiddenTileIds = emptySet(),
+        heroStack = null,
     )
 }
 

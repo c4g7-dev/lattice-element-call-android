@@ -14,6 +14,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -145,6 +146,10 @@ fun ElementCallScreen(
                 },
             )
             return@Surface
+        }
+        // Lattice: Back leaves fullscreen, then a focus, before it minimises the call (the window's Back).
+        BackHandler(enabled = state.fullscreenTileId != null || state.focusedTileId != null) {
+            state.eventSink(if (state.fullscreenTileId != null) ElementCallScreenEvent.ExitFullscreen else ElementCallScreenEvent.ExitFocus)
         }
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isLandscape = maxWidth > maxHeight

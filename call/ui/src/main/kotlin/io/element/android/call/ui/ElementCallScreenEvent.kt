@@ -130,6 +130,9 @@ sealed interface ElementCallScreenEvent {
     /** The HUD's close button: leaves fullscreen, never the call (000 R12). */
     data object ExitFullscreen : ElementCallScreenEvent
 
+    /** Lattice: the focused tile's button, or Back: the stage goes back to every tile, as on the desktop. */
+    data object ExitFocus : ElementCallScreenEvent
+
     /**
      * Start or stop sharing the screen.
      *
@@ -179,6 +182,13 @@ internal sealed interface StageChromeEvent : ElementCallScreenEvent {
      * chrome, whichever is in play (000 R9, 014 R14, R16). A double tap inside the wait cancels it.
      */
     data object TapStage : StageChromeEvent
+
+    /**
+     * Lattice: a single tap on a tile. After the same wait as [TapStage], focuses the tile, as a click does on the desktop: it
+     * is shown large with the others in a strip. Where there is nothing to focus (a call of one or two, the focused tile
+     * itself, the spotlight, fullscreen) it is the stage's tap.
+     */
+    data class TapTile(val tileId: String) : StageChromeEvent
 
     /** The stage is up, in this orientation (014 R10, R11). */
     data class StageAppeared(val isLandscape: Boolean) : StageChromeEvent

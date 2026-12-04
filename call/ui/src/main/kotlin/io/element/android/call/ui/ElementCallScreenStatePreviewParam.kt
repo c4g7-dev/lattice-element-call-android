@@ -430,6 +430,7 @@ fun anElementCallScreenState(
     coreVersion: String = "0.3.0",
     fullscreenTileId: String? = null,
     isFullscreenChromeVisible: Boolean = false,
+    focusedTileId: String? = null,
     isStageChromeVisible: Boolean = true,
     isCameraSwitchAvailable: Boolean = true,
     ownTileCorner: ElementCallOwnTileCorner = ElementCallOwnTileCorner.Initial,
@@ -485,15 +486,22 @@ fun anElementCallScreenState(
     connectedAtElapsedMs = connectedAtElapsedMs,
     // Derived rather than passed, so a preview cannot describe a call whose tiles disagree with its
     // participants - which is exactly the sort of state the real presenter can never produce.
-    tiles = previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera),
+    // A focus makes every hero an ordinary tile of the strip, as the presenter does.
+    tiles = previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera)
+        .let { tiles -> if (focusedTileId != null) tiles.map { it.copy(isHero = false) }.toImmutableList() else tiles },
     // As the presenter chooses it with nothing remembered: the first hero, the speaker past the threshold, else nothing.
-    spotlight = CallSpotlight.choose(
-        previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera),
-        shownHeroId = null,
-        lastSpeakerId = null
-    ),
+    spotlight = if (focusedTileId != null) {
+        CallSpotlight.Choice.None
+    } else {
+        CallSpotlight.choose(
+            previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera),
+            shownHeroId = null,
+            lastSpeakerId = null
+        )
+    },
     fullscreenTileId = fullscreenTileId,
     isFullscreenChromeVisible = isFullscreenChromeVisible,
+    focusedTileId = focusedTileId,
     isStageChromeVisible = isStageChromeVisible,
     ownTileCorner = ownTileCorner,
     isHandRaised = participants.any { it.isLocal && it.memberId in handRaisedIds },
