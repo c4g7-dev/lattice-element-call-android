@@ -51,11 +51,11 @@ internal fun connectionQuality(pingMs: Float?, lossPercent: Float?): ElementCall
  * Fed from more than one coroutine, hence synchronized; every time is on one monotonic clock, in ms.
  */
 internal class CallConnectionMeter {
-    private class Ping(val atMs: Long, val ms: Int?)
+    private data class Ping(val atMs: Long, val ms: Int?)
 
-    private class Packets(val atMs: Long, val received: Long, val lost: Long)
+    private data class Packets(val atMs: Long, val received: Long, val lost: Long)
 
-    private class Sent(val atMs: Long, val bytes: Long)
+    private data class Sent(val atMs: Long, val bytes: Long)
 
     /** The call server's host name, once it is known. */
     @Volatile
@@ -115,8 +115,9 @@ internal class CallConnectionMeter {
         }
         val bytes = stats.layers.sumOf { it.bytesSent }
         val before = lastSent[kind]
-        val seconds = before?.let { (nowMs - it.atMs) / 1000.0 }
-        val bitsPerSecond = if (before != null && seconds != null && seconds > 0.5 && bytes >= before.bytes) {
+        // A second apart or near it, and counters that did not start over (a track published anew).
+        val seconds = before?.takeIf { bytes >= it.bytes }?.let { (nowMs - it.atMs) / 1000.0 }?.takeIf { it > 0.5 }
+        val bitsPerSecond = if (before != null && seconds != null) {
             ((bytes - before.bytes) * 8 / seconds).toLong()
         } else {
             sending[kind]?.bitsPerSecond

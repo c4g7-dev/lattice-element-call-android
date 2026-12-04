@@ -245,7 +245,6 @@ private fun CallScreenWindow(
             onDismiss = permissions.dismissCameraRefusedDialog,
         )
     }
-
 }
 
 internal class CallPermissions(

@@ -273,11 +273,11 @@ private fun PingGraph(history: ImmutableList<Int?>, modifier: Modifier = Modifie
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         pointed = indexAt(down.position.x)
-                        while (true) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
+                        var change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                        while (change != null && change.pressed) {
                             pointed = indexAt(change.position.x)
                             change.consume()
+                            change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                         }
                         pointed = null
                     }
@@ -287,6 +287,7 @@ private fun PingGraph(history: ImmutableList<Int?>, modifier: Modifier = Modifie
             val scale = maxOf(GRAPH_MIN_SCALE_MS, (values.maxOrNull() ?: 0) * 1.2f)
             val step = if (last > 0) size.width / last else 0f
             val stroke = 1.5.dp.toPx()
+
             // A line drawn at the very top would be cut in half.
             fun y(value: Int) = stroke + (1 - value / scale) * (size.height - 2 * stroke)
             val line = Path()
@@ -358,7 +359,9 @@ private fun ConnectionRows(stats: ElementCallConnectionStats, modifier: Modifier
         stats.isEndToEndEncrypted?.let { isEncrypted ->
             ConnectionRow(
                 label = stringResource(R.string.element_call_connection_encryption),
-                value = stringResource(if (isEncrypted) R.string.element_call_connection_encryption_on else R.string.element_call_connection_encryption_waiting),
+                value = stringResource(
+                    if (isEncrypted) R.string.element_call_connection_encryption_on else R.string.element_call_connection_encryption_waiting
+                ),
             )
         }
         // The codec is one for the camera and the screen, so it has a line of its own, and theirs fit on a phone.
@@ -457,46 +460,64 @@ internal fun aConnectionStats(
     screenShare = screenShare,
 )
 
-internal class CallConnectionCardPreviewParam : PreviewParameterProvider<Pair<CallSignalLevel, ElementCallConnectionStats?>> {
+/** What the card shows: the bars' level and what was measured. */
+internal data class CallConnectionCard(val level: CallSignalLevel, val stats: ElementCallConnectionStats?)
+
+internal class CallConnectionCardPreviewParam : PreviewParameterProvider<CallConnectionCard> {
     override val values = sequenceOf(
-        CallSignalLevel.GOOD to aConnectionStats(
-            camera = ElementCallVideoSend(width = 1280, height = 720, framesPerSecond = 30, bitsPerSecond = 1_240_000, limitation = MatrixRtcQualityLimitation.NONE),
-            screenShare = ElementCallVideoSend(
-                width = 1920,
-                height = 1080,
-                framesPerSecond = 15,
-                bitsPerSecond = 2_400_000,
-                limitation = MatrixRtcQualityLimitation.NONE,
+        CallConnectionCard(
+            level = CallSignalLevel.GOOD,
+            stats = aConnectionStats(
+                camera = aVideoSend(width = 1280, height = 720, framesPerSecond = 30, bitsPerSecond = 1_240_000),
+                screenShare = aVideoSend(width = 1920, height = 1080, framesPerSecond = 15, bitsPerSecond = 2_400_000),
             ),
         ),
-        CallSignalLevel.FAIR to aConnectionStats(
-            quality = ElementCallConnectionQuality.FAIR,
-            pingMs = 164,
-            history = aPingHistory(base = 150, gapAt = 40),
-            lossInPercent = 3.4f,
-            jitterMs = 21,
-            camera = ElementCallVideoSend(width = 640, height = 360, framesPerSecond = 24, bitsPerSecond = 420_000, limitation = MatrixRtcQualityLimitation.BANDWIDTH),
+        CallConnectionCard(
+            level = CallSignalLevel.FAIR,
+            stats = aConnectionStats(
+                quality = ElementCallConnectionQuality.FAIR,
+                pingMs = 164,
+                history = aPingHistory(base = 150, gapAt = 40),
+                lossInPercent = 3.4f,
+                jitterMs = 21,
+                camera = aVideoSend(
+                    width = 640,
+                    height = 360,
+                    framesPerSecond = 24,
+                    bitsPerSecond = 420_000,
+                    limitation = MatrixRtcQualityLimitation.BANDWIDTH,
+                ),
+            ),
         ),
-        CallSignalLevel.POOR to aConnectionStats(
-            quality = ElementCallConnectionQuality.POOR,
-            pingMs = null,
-            history = aPingHistory(base = 280, gapAt = 52, seconds = 60).mapIndexed { index, value -> value.takeIf { index > 20 } }.toImmutableList(),
-            lossInPercent = 9.1f,
-            jitterMs = 48,
-            isEndToEndEncrypted = false,
+        CallConnectionCard(
+            level = CallSignalLevel.POOR,
+            stats = aConnectionStats(
+                quality = ElementCallConnectionQuality.POOR,
+                pingMs = null,
+                history = aPingHistory(base = 280, gapAt = 52).mapIndexed { index, value -> value.takeIf { index > 20 } }.toImmutableList(),
+                lossInPercent = 9.1f,
+                jitterMs = 48,
+                isEndToEndEncrypted = false,
+            ),
         ),
-        CallSignalLevel.GOOD to null,
+        CallConnectionCard(level = CallSignalLevel.GOOD, stats = null),
     )
 }
+
+private fun aVideoSend(
+    width: Int,
+    height: Int,
+    framesPerSecond: Int,
+    bitsPerSecond: Long,
+    limitation: MatrixRtcQualityLimitation = MatrixRtcQualityLimitation.NONE,
+) = ElementCallVideoSend(width = width, height = height, framesPerSecond = framesPerSecond, bitsPerSecond = bitsPerSecond, limitation = limitation)
 
 // The sheet itself needs a real window, so what it holds is previewed.
 @PreviewsDayNight
 @Composable
-internal fun ElementCallConnectionCardPreview(
-    @PreviewParameter(CallConnectionCardPreviewParam::class) card: Pair<CallSignalLevel, ElementCallConnectionStats?>,
-) = ElementCallPreview {
+internal fun ElementCallConnectionCardPreview(@PreviewParameter(CallConnectionCardPreviewParam::class) card: CallConnectionCard) = ElementCallPreview {
     Box(modifier = Modifier.background(ElementCallTheme.colors.bgSubtlePrimary).padding(vertical = 16.dp)) {
-        ElementCallConnectionCard(level = card.first, stats = card.second)
+        ElementCallConnectionCard(level = card.level, stats = card.stats)
     }
 }
 

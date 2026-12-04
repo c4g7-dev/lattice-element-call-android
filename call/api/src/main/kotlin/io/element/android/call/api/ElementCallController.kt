@@ -117,7 +117,9 @@ interface ElementCallController {
      * Lattice: whether the connection's card is open. While it is, [ElementCallSnapshot.connectionStats] is measured every
      * second and tells what our camera and screen send; otherwise the ping is taken every few seconds, for the bars.
      */
-    fun setConnectionDetailsShown(shown: Boolean) = Unit
+    fun setConnectionDetailsShown(shown: Boolean) {
+        // A controller that measures nothing has nothing to start or stop.
+    }
 
     /** [ElementCallOptions.isDeveloperModeEnabled], for the screen. */
     val isDeveloperModeEnabled: Boolean

@@ -2582,7 +2582,13 @@ class DefaultElementCallControllerTest {
     fun `Lattice - the call server is pinged every few seconds on screen, every second with the card open, never minimised`() = runTest {
         val rtcClient = FakeMatrixRtcClient().apply { callServer = MatrixRtcCallServer("livekit-jwt.call.example.org", 443) }
         var pings = 0
-        val controller = createController(rtcClient = rtcClient, pinger = { pings++; 42 })
+        val controller = createController(
+            rtcClient = rtcClient,
+            pinger = {
+                pings++
+                42
+            },
+        )
         controller.setMicrophonePermissionGranted(true)
         runCurrent()
         assertThat(pings).isEqualTo(1)

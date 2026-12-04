@@ -112,7 +112,8 @@ internal class RustMatrixRtcClient(
         callServer?.let { return it }
         val transports = runCatchingExceptions { withTimeoutOrNull(CALL_SERVER_TIMEOUT_MS) { backend.rtcTransports() } }
             .onFailure { Timber.w(it, "MatrixRTC: cannot read the RTC transports for the call server") }
-            .getOrNull() ?: return null
+            .getOrNull()
+            ?: return null
         return callServerOf(transports).also { callServer = it }
     }
 

@@ -160,7 +160,7 @@ data class ElementCallScreenState(
      * none is. Purely local, like fullscreen: it ends when the tile leaves or the call gets too small to need it. While a
      * tile is focused, [tiles] carries no hero and [spotlight] no choice: the focused tile is the one in the spotlight.
      */
-    val focusedTileId: String? = null,
+    val focusedTileId: String?,
     /**
      * Whether the stage's chrome is shown: in landscape the top bar and the control bar, in portrait
      * the control bar alone (spec 014 R1, R30). Always true until there is a stage to look at (R13).

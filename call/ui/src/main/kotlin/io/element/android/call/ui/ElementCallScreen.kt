@@ -1036,4 +1036,3 @@ internal fun CallTopBarPreview() = ElementCallPreview {
         CallTopBar(anElementCallScreenState(participants = aSmallGroup(), roomName = "Lounge", interruptions = listOf(ElementCallInterruption.OwnMedia)))
     }
 }
-

@@ -80,7 +80,7 @@ private fun FocusButton(icon: ImageVector, description: String, onClick: () -> U
 /** Ourselves, Bob and four more, Bob sharing his screen: enough for a strip that scrolls. */
 private fun aFocusGroup() = listOf(aLocalParticipant(), aRemoteSharingParticipant()) + (1..4).map { aCrowdParticipant(it) }
 
-internal class CallFocusPreviewParam : PreviewParameterProvider<ElementCallScreenState> {
+internal class FocusedElementCallScreenStatePreviewParam : PreviewParameterProvider<ElementCallScreenState> {
     override val values = sequenceOf(
         // Bob's camera focused, the chrome up: the buttons in its corner.
         anElementCallScreenState(participants = aFocusGroup(), memberCount = 6, roomName = "Lounge", focusedTileId = A_REMOTE_MEMBER_ID),
@@ -100,7 +100,7 @@ internal class CallFocusPreviewParam : PreviewParameterProvider<ElementCallScree
 // Lattice: a focused tile, large with the others in a strip, as a click on a tile does on the desktop.
 @PreviewsDayNight
 @Composable
-internal fun CallFocusPreview(@PreviewParameter(CallFocusPreviewParam::class) state: ElementCallScreenState) = ElementCallPreview {
+internal fun CallFocusPreview(@PreviewParameter(FocusedElementCallScreenStatePreviewParam::class) state: ElementCallScreenState) = ElementCallPreview {
     ElementCallScreen(state = state)
 }
 

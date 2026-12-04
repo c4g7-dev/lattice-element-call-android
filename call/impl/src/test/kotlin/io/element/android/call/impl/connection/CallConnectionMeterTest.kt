@@ -129,7 +129,9 @@ class CallConnectionMeterTest {
         meter.onPing(0, 30)
         meter.onSendStats(0, MatrixRtcStreamKind.CAMERA, sendStats(fullBytes = 100_000, halfBytes = 20_000))
         assertThat(meter.reading(0, true, MatrixRtcVideoCodec.VP8)!!.camera)
-            .isEqualTo(ElementCallVideoSend(width = 640, height = 360, framesPerSecond = 30, bitsPerSecond = null, limitation = MatrixRtcQualityLimitation.NONE))
+            .isEqualTo(
+                ElementCallVideoSend(width = 640, height = 360, framesPerSecond = 30, bitsPerSecond = null, limitation = MatrixRtcQualityLimitation.NONE)
+            )
 
         meter.onSendStats(1_000, MatrixRtcStreamKind.CAMERA, sendStats(fullBytes = 200_000, halfBytes = 70_000))
         val reading = meter.reading(1_000, true, MatrixRtcVideoCodec.VP8)!!

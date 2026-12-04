@@ -70,6 +70,7 @@ import org.matrix.rtc.FfiLocalTrack
 import org.matrix.rtc.FfiMediaConstraints
 import org.matrix.rtc.FfiPublishOptions
 import org.matrix.rtc.FfiQualityLimitation
+import org.matrix.rtc.FfiSendStats
 import org.matrix.rtc.FfiStreamKind
 import org.matrix.rtc.FfiVideoCodecPreference
 import org.matrix.rtc.FfiVideoDetail
@@ -246,24 +247,7 @@ internal class RustMatrixRtcMediaSession(
                 .onFailure { Timber.w(it, "MatrixRTC: cannot read the send stats of $kind") }
                 .getOrNull()
         } ?: return null
-        return MatrixRtcSendStats(
-            layers = stats.layers.map { layer ->
-                MatrixRtcSendLayer(
-                    rid = layer.rid,
-                    frameWidth = layer.frameWidth.toInt(),
-                    frameHeight = layer.frameHeight.toInt(),
-                    framesPerSecond = layer.framesPerSecond,
-                    bytesSent = layer.bytesSent.toLong(),
-                    isActive = layer.active,
-                    qualityLimitation = when (layer.qualityLimitation) {
-                        FfiQualityLimitation.NONE -> MatrixRtcQualityLimitation.NONE
-                        FfiQualityLimitation.CPU -> MatrixRtcQualityLimitation.CPU
-                        FfiQualityLimitation.BANDWIDTH -> MatrixRtcQualityLimitation.BANDWIDTH
-                        FfiQualityLimitation.OTHER -> MatrixRtcQualityLimitation.OTHER
-                    },
-                )
-            },
-        )
+        return stats.toSendStats()
     }
 
     /** Last logged frame-encryption state per member, so only transitions are logged. Event pump only. */
@@ -1083,3 +1067,23 @@ internal fun playbackCandidates(order: List<MatrixRtcTileRef>, localMemberId: St
                 },
             )
         }
+
+/** Lattice: what one of our video tracks sends, as the core reports it, layer by layer. */
+private fun FfiSendStats.toSendStats() = MatrixRtcSendStats(
+    layers = layers.map { layer ->
+        MatrixRtcSendLayer(
+            rid = layer.rid,
+            frameWidth = layer.frameWidth.toInt(),
+            frameHeight = layer.frameHeight.toInt(),
+            framesPerSecond = layer.framesPerSecond,
+            bytesSent = layer.bytesSent.toLong(),
+            isActive = layer.active,
+            qualityLimitation = when (layer.qualityLimitation) {
+                FfiQualityLimitation.NONE -> MatrixRtcQualityLimitation.NONE
+                FfiQualityLimitation.CPU -> MatrixRtcQualityLimitation.CPU
+                FfiQualityLimitation.BANDWIDTH -> MatrixRtcQualityLimitation.BANDWIDTH
+                FfiQualityLimitation.OTHER -> MatrixRtcQualityLimitation.OTHER
+            },
+        )
+    },
+)
