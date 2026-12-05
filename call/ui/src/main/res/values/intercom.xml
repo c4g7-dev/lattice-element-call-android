@@ -78,4 +78,7 @@
     <!-- Lattice: a focused tile, shown large with the others in a strip, and the way back to every tile. -->
     <string name="element_call_a11y_exit_focus">Show everyone</string>
     <string name="element_call_connection_measuring">Measuring the connection…</string>
+    <!-- Lattice: what the homeserver's budget for calls holds our screen share and our camera to; %1$s is a number of Mbit/s, "2.5". -->
+    <string name="element_call_connection_screen_share_server_limit">Screen share limited by the server to %1$s Mbit/s</string>
+    <string name="element_call_connection_camera_server_limit">Camera limited by the server to %1$s Mbit/s</string>
 </resources>

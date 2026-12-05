@@ -71,6 +71,9 @@ import io.element.android.call.ui.preview.PreviewsDayNight
 import io.element.android.call.ui.theme.ElementCallTheme
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import java.math.RoundingMode
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -369,7 +372,32 @@ private fun ConnectionRows(stats: ElementCallConnectionStats, modifier: Modifier
         codec?.let { ConnectionRow(label = stringResource(R.string.element_call_connection_video_codec), value = it.name) }
         stats.camera?.let { VideoSendRow(label = stringResource(R.string.element_call_connection_camera), send = it) }
         stats.screenShare?.let { VideoSendRow(label = stringResource(R.string.element_call_connection_screen_share), send = it) }
+        // Lattice: what the server's budget holds them to, a line each under the figures, as on the desktop.
+        stats.screenShareServerLimitBps?.let {
+            ServerLimitLine(stringResource(R.string.element_call_connection_screen_share_server_limit, serverLimitMbps(it)))
+        }
+        stats.cameraServerLimitBps?.let {
+            ServerLimitLine(stringResource(R.string.element_call_connection_camera_server_limit, serverLimitMbps(it)))
+        }
     }
+}
+
+@Composable
+private fun ServerLimitLine(text: String) {
+    Text(
+        text = text,
+        style = ElementCallTheme.typography.bodySmRegular,
+        color = ElementCallTheme.colors.textSecondary,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** Lattice: a bitrate the server's budget holds a picture to, in Mbit/s: one decimal from 1 on, two below ("2.5", "0.67"). */
+internal fun serverLimitMbps(bitsPerSecond: Long, locale: Locale = Locale.getDefault()): String {
+    val mbps = bitsPerSecond / 1_000_000.0
+    return DecimalFormat(if (mbps < 1) "0.##" else "0.#", DecimalFormatSymbols.getInstance(locale))
+        .apply { roundingMode = RoundingMode.HALF_UP }
+        .format(mbps)
 }
 
 @Composable
@@ -446,6 +474,8 @@ internal fun aConnectionStats(
     isEndToEndEncrypted: Boolean? = true,
     camera: ElementCallVideoSend? = null,
     screenShare: ElementCallVideoSend? = null,
+    cameraServerLimitBps: Long? = null,
+    screenShareServerLimitBps: Long? = null,
 ) = ElementCallConnectionStats(
     quality = quality,
     pingMs = pingMs,
@@ -458,6 +488,8 @@ internal fun aConnectionStats(
     videoCodec = MatrixRtcVideoCodec.VP8,
     camera = camera,
     screenShare = screenShare,
+    cameraServerLimitBps = cameraServerLimitBps,
+    screenShareServerLimitBps = screenShareServerLimitBps,
 )
 
 /** What the card shows: the bars' level and what was measured. */
@@ -501,6 +533,16 @@ internal class CallConnectionCardPreviewParam : PreviewParameterProvider<CallCon
             ),
         ),
         CallConnectionCard(level = CallSignalLevel.GOOD, stats = null),
+        // Lattice: a server whose budget, 20 Mbit/s, is shared by eight viewers: 2.5 Mbit/s for each.
+        CallConnectionCard(
+            level = CallSignalLevel.GOOD,
+            stats = aConnectionStats(
+                camera = aVideoSend(width = 1280, height = 720, framesPerSecond = 30, bitsPerSecond = 2_380_000),
+                screenShare = aVideoSend(width = 1920, height = 1080, framesPerSecond = 30, bitsPerSecond = 2_410_000),
+                cameraServerLimitBps = 2_500_000,
+                screenShareServerLimitBps = 2_500_000,
+            ),
+        ),
     )
 }
 
