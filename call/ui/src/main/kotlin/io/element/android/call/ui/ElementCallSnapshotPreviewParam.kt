@@ -24,6 +24,8 @@ open class ElementCallSnapshotPreviewParam : PreviewParameterProvider<ElementCal
             aCallSnapshot(connection = ElementCallConnection.Joining),
             aCallSnapshot(connection = ElementCallConnection.Connected, connectedAtElapsedMs = 0L),
             aCallSnapshot(connection = ElementCallConnection.Connected, connectedAtElapsedMs = 0L, isMicrophoneMuted = true),
+            // Lattice: deafened, which mutes the microphone too.
+            aCallSnapshot(connection = ElementCallConnection.Connected, connectedAtElapsedMs = 0L, isMicrophoneMuted = true, isDeafened = true),
             aCallSnapshot(connection = ElementCallConnection.Connected, connectedAtElapsedMs = 0L, interruptions = listOf(ElementCallInterruption.OwnMedia)),
             aCallSnapshot(connection = ElementCallConnection.Failed(ElementCallFailure.ConnectionLost(MatrixRtcConnectionLossReason.BUDGET))),
             // The room name arrives asynchronously, so the bar has to survive not having one.
@@ -40,6 +42,7 @@ fun aCallSnapshot(
     connection: ElementCallConnection = ElementCallConnection.Connected,
     roomName: String? = "Paulina",
     isMicrophoneMuted: Boolean = false,
+    isDeafened: Boolean = false,
     connectedAtElapsedMs: Long? = null,
     isMaximized: Boolean = false,
     participants: List<MatrixRtcParticipant> = emptyList(),
@@ -54,6 +57,7 @@ fun aCallSnapshot(
     connection = connection,
     roomName = roomName,
     isMicrophoneMuted = isMicrophoneMuted,
+    isDeafened = isDeafened,
     connectedAtElapsedMs = connectedAtElapsedMs,
     isMaximized = isMaximized,
     roster = participants.previewTiles(speakingIds).previewRoster(),

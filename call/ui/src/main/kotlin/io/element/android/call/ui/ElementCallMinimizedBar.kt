@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewParameter
@@ -48,6 +50,9 @@ import io.element.android.call.ui.theme.ElementCallTheme
  * built. Here it is only a different rendering of [ElementCallSnapshot].
  *
  * Always dark, matching the call screen it minimizes from, regardless of the app's theme.
+ *
+ * @param onToggleDeafened Lattice: deafen beside the microphone, as the desktop's user panel has them while in a call; null
+ * leaves the button out.
  */
 @Composable
 fun ElementCallMinimizedBar(
@@ -56,6 +61,7 @@ fun ElementCallMinimizedBar(
     onHangUp: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleDeafened: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -84,6 +90,9 @@ fun ElementCallMinimizedBar(
                     tint = ElementCallTheme.colors.controlActiveContent,
                     modifier = Modifier.size(20.dp),
                 )
+            }
+            if (onToggleDeafened != null) {
+                DeafenButton(isDeafened = call.isDeafened, onClick = onToggleDeafened)
             }
 
             Column(
@@ -152,20 +161,45 @@ fun ElementCallMinimizedBar(
     }
 }
 
+/** Lattice: deafen, drawn as the microphone beside it is; the label is what a tap does, the state says that it is on. */
+@Composable
+private fun DeafenButton(isDeafened: Boolean, onClick: () -> Unit) {
+    val deafenedState = stringResource(R.string.element_call_a11y_deafened_state)
+    CircularCallButton(
+        onClick = onClick,
+        background = ElementCallTheme.colors.controlActiveBackground,
+        contentDescription = stringResource(if (isDeafened) R.string.element_call_a11y_undeafen else R.string.element_call_a11y_deafen),
+        stateDescription = deafenedState.takeIf { isDeafened },
+        modifier = Modifier.testTag(ElementCallTestTags.MINIMIZED_DEAFEN),
+    ) {
+        Icon(
+            imageVector = if (isDeafened) ElementCallTheme.icons.deafenOn else ElementCallTheme.icons.deafenOff,
+            contentDescription = null,
+            tint = ElementCallTheme.colors.controlActiveContent,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
 @Composable
 private fun CircularCallButton(
     onClick: () -> Unit,
     background: Color,
     contentDescription: String,
+    modifier: Modifier = Modifier,
+    stateDescription: String? = null,
     content: @Composable () -> Unit,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .size(40.dp)
             .clip(CircleShape)
             .background(background)
             .clickable(onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
+            .semantics {
+                this.contentDescription = contentDescription
+                if (stateDescription != null) this.stateDescription = stateDescription
+            },
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -206,5 +240,6 @@ internal fun ElementCallMinimizedBarPreview(@PreviewParameter(ElementCallSnapsho
         onToggleMicrophone = {},
         onHangUp = {},
         onClick = {},
+        onToggleDeafened = {},
     )
 }

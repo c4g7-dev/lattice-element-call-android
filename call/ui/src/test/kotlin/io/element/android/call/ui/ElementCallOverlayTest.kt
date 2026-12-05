@@ -160,9 +160,11 @@ class ElementCallOverlayTest : RobolectricTest() {
         onNodeWithText("Paulina").assertIsDisplayed()
 
         clickOnContentDescription(R.string.element_call_a11y_mute_microphone)
+        clickOnContentDescription(R.string.element_call_a11y_deafen)
         onNode(hasText("Paulina") and hasClickAction()).performClick()
 
         assertThat(controller.microphoneMutedCalls).containsExactly(true)
+        assertThat(controller.deafenedCalls).containsExactly(true)
         assertThat(controller.maximizedCalls).containsExactly(true)
     }
 
