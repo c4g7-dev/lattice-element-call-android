@@ -12,6 +12,7 @@ import io.element.android.call.api.ElementCallDispatchers
 import io.element.android.call.api.rtc.MatrixRtcCall
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallStatus
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcLeaveReason
 import io.element.android.call.api.rtc.MatrixRtcMediaSession
 import io.element.android.call.api.rtc.MatrixRtcMembership
@@ -117,7 +118,11 @@ internal class RustMatrixRtcCall(
             .onFailure { Timber.i("MatrixRTC: reaction ${kind.name} not sent in $roomId/$slotId: ${it.message}") }
     }
 
-    override suspend fun connectMedia(isSfuFallbackEnabled: Boolean, videoCodec: MatrixRtcVideoCodec): Result<MatrixRtcMediaSession> = runCatchingExceptions {
+    override suspend fun connectMedia(
+        isSfuFallbackEnabled: Boolean,
+        videoCodec: MatrixRtcVideoCodec,
+        cameraResolution: MatrixRtcCameraResolution,
+    ): Result<MatrixRtcMediaSession> = runCatchingExceptions {
         mediaSession?.let { return@runCatchingExceptions it }
         // The core takes the focus from the join and the account and tokens from the backend.
         val ffiMediaSession =
@@ -132,6 +137,7 @@ internal class RustMatrixRtcCall(
             context = context,
             dispatchers = dispatchers,
             videoCodec = videoCodec,
+            cameraResolution = cameraResolution,
         ).also {
             mediaSession = it
             it.start()

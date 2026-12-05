@@ -14,6 +14,22 @@ import org.junit.Test
 
 class CameraCaptureFormatTest {
     @Test
+    fun `Lattice - at 1080 a 16-9 sensor runs 1920x1080, and a 4-3 one the smallest 4-3 format at 1080 or more`() {
+        assertThat(CameraCaptureFormat.choose(PHONE, SIXTEEN_NINE, targetShortEdge = 1080))
+            .isEqualTo(CameraCaptureFormat(Candidate(1920, 1080, 30), Size(1920, 1080)))
+        assertThat(CameraCaptureFormat.choose(PHONE, FOUR_THREE, targetShortEdge = 1080))
+            .isEqualTo(CameraCaptureFormat(Candidate(1920, 1440, 30), Size(1440, 1080)))
+    }
+
+    @Test
+    fun `Lattice - a camera that cannot reach 1080 runs the closest it has`() {
+        val candidates = listOf(Candidate(640, 480, 30), Candidate(1280, 720, 30))
+
+        assertThat(CameraCaptureFormat.choose(candidates, SIXTEEN_NINE, targetShortEdge = 1080))
+            .isEqualTo(CameraCaptureFormat(Candidate(1280, 720, 30), Size(1280, 720)))
+    }
+
+    @Test
     fun `a 4-3 sensor runs the smallest 4-3 format at 720 or more, scaled to 960x720`() {
         val format = CameraCaptureFormat.choose(PHONE, FOUR_THREE)
 

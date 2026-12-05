@@ -50,6 +50,8 @@ internal data class PreparedCamera(
  */
 internal class CameraVideoCapture(
     private val context: Context,
+    /** Lattice: the short edge the camera is published at, 720 or 1080 (MatrixRtcCameraResolution). */
+    private val targetShortEdge: Int = CameraCaptureFormat.TARGET_SHORT_EDGE,
     private val onFrame: (MatrixRtcVideoFrame) -> Unit = {},
 ) {
     private var eglBase: EglBase? = null
@@ -62,7 +64,7 @@ internal class CameraVideoCapture(
 
     /** Every frame's short edge is brought down to this, the declared one. Written before capture starts, read on the camera thread. */
     @Volatile
-    private var outputShortEdge = CameraCaptureFormat.TARGET_SHORT_EDGE
+    private var outputShortEdge = targetShortEdge
 
     /** Whether the camera currently capturing faces the user, so a self view knows to mirror. */
     val isFrontFacing: Boolean get() = frontFacing.get()
@@ -194,7 +196,7 @@ internal class CameraVideoCapture(
         val nativeAspect = sensorAspect(deviceName)
         val formats = candidates.joinToString { "${it.width}x${it.height}@${it.maxFrameRate}" }
         Timber.d("MatrixRTC: camera $deviceName, sensor aspect $nativeAspect, formats $formats")
-        val format = CameraCaptureFormat.choose(candidates, nativeAspect ?: DEFAULT_SENSOR_ASPECT)
+        val format = CameraCaptureFormat.choose(candidates, nativeAspect ?: DEFAULT_SENSOR_ASPECT, targetShortEdge)
         if (format == null) Timber.w("MatrixRTC: camera $deviceName offers no format, not capturing video")
         return format
     }

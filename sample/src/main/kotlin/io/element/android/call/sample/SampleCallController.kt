@@ -17,6 +17,7 @@ import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.ElementCallWindowRect
 import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
@@ -155,6 +156,8 @@ class SampleCallController(private val context: Context, private val scope: Coro
     override fun setVideoCodec(codec: MatrixRtcVideoCodec) = target.setVideoCodec(codec)
     override fun setScreenShareOptions(options: MatrixRtcScreenShareOptions) = target.setScreenShareOptions(options)
     override fun setStageLayout(layout: ElementCallStageLayout) = target.setStageLayout(layout)
+
+    override fun setCameraResolution(resolution: MatrixRtcCameraResolution) = target.setCameraResolution(resolution)
 
     override fun setAloneTimeout(timeout: ElementCallAloneTimeout) = target.setAloneTimeout(timeout)
     override fun setPlaybackVolume(source: MatrixRtcPlaybackSource, volume: MatrixRtcPlaybackVolume) = target.setPlaybackVolume(source, volume)

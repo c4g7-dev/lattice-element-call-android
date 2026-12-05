@@ -8,6 +8,7 @@
 package io.element.android.call.impl.rtc.media
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
@@ -37,6 +38,21 @@ class PublicationBudgetsTest {
         // The core fills in LiveKit's own.
         assertThat(camera.maxFramerate).isNull()
         assertThat(budgets.limitOf(MatrixRtcStreamKind.SCREEN_SHARE)).isEqualTo(2_500_000)
+        assertThat(budgets.limitOf(MatrixRtcStreamKind.CAMERA)).isEqualTo(2_500_000)
+    }
+
+    @Test
+    fun `Lattice - a 1080p camera is sent at up to 6 Mbit, held to the budget like any other`() {
+        val budgets = PublicationBudgets()
+        assertThat(budgets.cameraEncoding(1920, 1080, MatrixRtcVideoCodec.VP8, MatrixRtcCameraResolution.FULL_HD_1080P)?.maxBitrateBps)
+            .isEqualTo(6_000_000uL)
+        assertThat(budgets.limitOf(MatrixRtcStreamKind.CAMERA)).isNull()
+        // A camera that could not reach 1080 is sent as LiveKit sends its size.
+        assertThat(budgets.cameraEncoding(1280, 720, MatrixRtcVideoCodec.VP8, MatrixRtcCameraResolution.FULL_HD_1080P)).isNull()
+
+        budgets.budget = MatrixRtcServerBudget(mbps = 20.0, viewers = 8)
+        assertThat(budgets.cameraEncoding(1920, 1080, MatrixRtcVideoCodec.VP8, MatrixRtcCameraResolution.FULL_HD_1080P)?.maxBitrateBps)
+            .isEqualTo(2_500_000uL)
         assertThat(budgets.limitOf(MatrixRtcStreamKind.CAMERA)).isEqualTo(2_500_000)
     }
 

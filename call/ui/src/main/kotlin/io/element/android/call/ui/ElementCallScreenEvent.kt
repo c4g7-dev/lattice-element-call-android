@@ -11,6 +11,7 @@ import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.ElementCallWindowRect
 import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
@@ -71,6 +72,9 @@ sealed interface ElementCallScreenEvent {
 
     /** InterCom: how long a DM call waits alone. */
     data class SetAloneTimeout(val timeout: ElementCallAloneTimeout) : ElementCallScreenEvent
+
+    /** Lattice: the size the camera is sent at, from the next join. */
+    data class SetCameraResolution(val resolution: MatrixRtcCameraResolution) : ElementCallScreenEvent
 
     /** The share sheet's Start: on to the system's capture dialog. */
     data object StartScreenShare : ElementCallScreenEvent

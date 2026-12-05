@@ -15,6 +15,7 @@ import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallKind
 import io.element.android.call.api.rtc.MatrixRtcCallServer
 import io.element.android.call.api.rtc.MatrixRtcCallStatus
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.api.rtc.MatrixRtcInterruptions
@@ -202,10 +203,17 @@ class FakeMatrixRtcCall(
         private set
     var lastVideoCodec: MatrixRtcVideoCodec? = null
         private set
+    var lastCameraResolution: MatrixRtcCameraResolution? = null
+        private set
 
-    override suspend fun connectMedia(isSfuFallbackEnabled: Boolean, videoCodec: MatrixRtcVideoCodec): Result<MatrixRtcMediaSession> {
+    override suspend fun connectMedia(
+        isSfuFallbackEnabled: Boolean,
+        videoCodec: MatrixRtcVideoCodec,
+        cameraResolution: MatrixRtcCameraResolution,
+    ): Result<MatrixRtcMediaSession> {
         lastIsSfuFallbackEnabled = isSfuFallbackEnabled
         lastVideoCodec = videoCodec
+        lastCameraResolution = cameraResolution
         connectMediaCount++
         onConnectMedia()
         connectMediaFailure?.let { return Result.failure(it) }

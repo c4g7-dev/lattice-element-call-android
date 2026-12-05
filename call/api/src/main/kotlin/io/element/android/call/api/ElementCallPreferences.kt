@@ -7,6 +7,7 @@
 
 package io.element.android.call.api
 
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
 import io.element.android.call.api.rtc.MatrixRtcPlaybackVolume
@@ -41,6 +42,8 @@ data class ElementCallPreferences(
      * that on (`ElementCallOptions.aloneTimeout`): such a call ends at once, and there is nothing to choose.
      */
     val aloneTimeout: ElementCallAloneTimeout? = null,
+    /** Lattice: the size the camera is sent at, from the next join: 720p, or 1080p at up to 6 Mbit/s. */
+    val cameraResolution: MatrixRtcCameraResolution = MatrixRtcCameraResolution.DEFAULT,
 ) {
     companion object {
         /**
@@ -126,6 +129,11 @@ interface ElementCallPreferencesStore {
      */
     var voiceState: ElementCallVoiceSettings
         get() = ElementCallVoiceSettings()
+        set(value) = Unit
+
+    /** Lattice: the size the camera is sent at. An implementation that keeps nothing sends 720p. */
+    var cameraResolution: MatrixRtcCameraResolution
+        get() = MatrixRtcCameraResolution.DEFAULT
         set(value) = Unit
 }
 

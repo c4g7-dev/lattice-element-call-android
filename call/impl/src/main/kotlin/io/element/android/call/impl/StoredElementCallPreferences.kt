@@ -12,6 +12,7 @@ import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.ElementCallVoiceSettings
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
 import io.element.android.call.api.rtc.MatrixRtcPlaybackVolume
@@ -51,6 +52,7 @@ internal class StoredElementCallPreferences(
         stageLayout = store.stageLayout,
         playbackVolumes = store.playbackVolumes.mapValues { it.value.normalized() }.filterValues { !it.isDefault },
         aloneTimeout = hostAloneTimeout?.let { store.aloneTimeout ?: ElementCallAloneTimeout.of(it) },
+        cameraResolution = store.cameraResolution,
     )
 
     /** InterCom: nothing where the host has not turned the wait on. */
@@ -108,6 +110,13 @@ internal class StoredElementCallPreferences(
         Timber.i("ElementCall: screen shares $normalized from the next share")
         store.screenShare = normalized
         _value.update { it.copy(screenShare = normalized) }
+    }
+
+    /** Lattice: read at the next join, as the codec is. */
+    fun setCameraResolution(resolution: MatrixRtcCameraResolution) {
+        Timber.i("ElementCall: camera at $resolution from the next join")
+        store.cameraResolution = resolution
+        _value.update { it.copy(cameraResolution = resolution) }
     }
 
     fun setStageLayout(layout: ElementCallStageLayout) {

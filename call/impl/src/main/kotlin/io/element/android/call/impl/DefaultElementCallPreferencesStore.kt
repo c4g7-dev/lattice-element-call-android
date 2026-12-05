@@ -15,6 +15,7 @@ import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.ElementCallVoiceSettings
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
 import io.element.android.call.api.rtc.MatrixRtcPlaybackVolume
@@ -78,6 +79,10 @@ internal class DefaultElementCallPreferencesStore(context: Context) : ElementCal
         get() = PlaybackVolumesCodec.decode(prefs.getStringSet(KEY_PLAYBACK_VOLUMES, null).orEmpty())
         set(value) = prefs.edit { putStringSet(KEY_PLAYBACK_VOLUMES, PlaybackVolumesCodec.encode(value)) }
 
+    override var cameraResolution: MatrixRtcCameraResolution
+        get() = prefs.getEnum(KEY_CAMERA_RESOLUTION, MatrixRtcCameraResolution.DEFAULT)
+        set(value) = prefs.edit { putString(KEY_CAMERA_RESOLUTION, value.name) }
+
     override var voiceState: ElementCallVoiceSettings
         get() = ElementCallVoiceSettings(
             isMicrophoneMuted = prefs.getBoolean(KEY_MICROPHONE_MUTED, false),
@@ -107,6 +112,7 @@ internal class DefaultElementCallPreferencesStore(context: Context) : ElementCal
         private const val KEY_SCREEN_SHARE_DEVICE_AUDIO = "screen_share_device_audio"
         private const val KEY_STAGE_LAYOUT = "stage_layout"
         private const val KEY_ALONE_TIMEOUT = "alone_timeout"
+        private const val KEY_CAMERA_RESOLUTION = "camera_resolution"
         private const val KEY_SCREEN_SHARE_AUDIO_BITRATE = "screen_share_audio_bitrate"
         private const val KEY_PLAYBACK_VOLUMES = "playback_volumes"
         private const val KEY_MICROPHONE_MUTED = "microphone_muted"

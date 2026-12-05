@@ -67,10 +67,12 @@ interface MatrixRtcCall : AutoCloseable {
      *
      * @param isSfuFallbackEnabled see [io.element.android.call.api.ElementCallOptions.isSfuFallbackEnabled].
      * @param videoCodec what the camera and every screen share of this session publish with (feature-hq 043 C2).
+     * @param cameraResolution Lattice: the size the camera of this session is sent at.
      */
     suspend fun connectMedia(
         isSfuFallbackEnabled: Boolean = false,
         videoCodec: MatrixRtcVideoCodec = MatrixRtcVideoCodec.AUTO,
+        cameraResolution: MatrixRtcCameraResolution = MatrixRtcCameraResolution.DEFAULT,
     ): Result<MatrixRtcMediaSession>
 
     /**

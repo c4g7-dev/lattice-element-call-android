@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  *
  * The published size is what LiveKit derives the simulcast layers from, so it is held at 720 on the
  * short edge: the layers are then 180, 360 and 720 tall, as a web sender's are. The shape is the
- * sensor's, never 16:9 cut out of a 4:3 sensor.
+ * sensor's, never 16:9 cut out of a 4:3 sensor. Lattice: 1080 where the user chose it, as the desktop sends.
  *
  * @param candidate the format to ask the camera for.
  * @param output what every frame is scaled to and what the track is declared as; the candidate's own
@@ -57,18 +57,19 @@ internal data class CameraCaptureFormat(
          * @param candidates the camera's formats.
          * @param nativeAspect the sensor's long edge over its short edge. Not the largest candidate's:
          * the list is SurfaceTexture sizes, which some devices cap at 1920x1080 on a 4:3 sensor.
+         * @param targetShortEdge Lattice: the short edge to publish at, [TARGET_SHORT_EDGE] unless the user chose 1080.
          */
-        fun choose(candidates: List<Candidate>, nativeAspect: Float): CameraCaptureFormat? {
+        fun choose(candidates: List<Candidate>, nativeAspect: Float, targetShortEdge: Int = TARGET_SHORT_EDGE): CameraCaptureFormat? {
             val usable = candidates.filter { it.shortEdge > 0 }
             if (usable.isEmpty()) return null
             val closestShape = usable.minOf { abs(it.aspectRatio - nativeAspect) }
             val shaped = usable.filter { abs(it.aspectRatio - nativeAspect) - closestShape <= ASPECT_TOLERANCE * nativeAspect }
             val pool = shaped.filter { it.maxFrameRate >= FRAME_RATE }.ifEmpty { shaped }
 
-            pool.filter { it.shortEdge >= TARGET_SHORT_EDGE }.minByOrNull { it.area }?.let { chosen ->
-                return CameraCaptureFormat(chosen, scaledToShortEdge(chosen.width, chosen.height, TARGET_SHORT_EDGE))
+            pool.filter { it.shortEdge >= targetShortEdge }.minByOrNull { it.area }?.let { chosen ->
+                return CameraCaptureFormat(chosen, scaledToShortEdge(chosen.width, chosen.height, targetShortEdge))
             }
-            // A camera that cannot reach 720 runs the closest it has, unscaled.
+            // A camera that cannot reach the target runs the closest it has, unscaled.
             val chosen = pool.filter { it.longEdge >= MINIMUM_LONG_EDGE }.ifEmpty { pool }.maxBy { it.area }
             return CameraCaptureFormat(chosen, Size(chosen.width, chosen.height))
         }

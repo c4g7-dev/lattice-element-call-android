@@ -12,6 +12,7 @@ import android.os.Build
 import io.element.android.call.api.ElementCallDispatchers
 import io.element.android.call.api.rtc.MatrixRtcAudioLevel
 import io.element.android.call.api.rtc.MatrixRtcCallEvent
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionDiagnostic
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
@@ -105,6 +106,8 @@ internal class RustMatrixRtcMediaSession(
     private val dispatchers: ElementCallDispatchers,
     /** The camera's and every screen share's, fixed for the session (feature-hq 043 C1, C2). The microphone keeps the core's. */
     private val videoCodec: MatrixRtcVideoCodec,
+    /** Lattice: the size the camera is sent at, fixed for the session as the codec is. */
+    private val cameraResolution: MatrixRtcCameraResolution = MatrixRtcCameraResolution.DEFAULT,
 ) : MatrixRtcMediaSession {
     private val _events = MutableSharedFlow<MatrixRtcCallEvent>(extraBufferCapacity = 32)
     override val events: SharedFlow<MatrixRtcCallEvent> = _events
@@ -317,7 +320,7 @@ internal class RustMatrixRtcMediaSession(
     private val audioPlayback = AudioPlayback(callScope, onLevel = ::publishAudioLevel)
     private var microphoneTrack: FfiLocalTrack? = null
 
-    private val videoCapture = CameraVideoCapture(context, onFrame = { localVideoFrames.tryEmit(it) })
+    private val videoCapture = CameraVideoCapture(context, targetShortEdge = cameraResolution.shortEdge, onFrame = { localVideoFrames.tryEmit(it) })
 
     /**
      * Published on the first [setCameraEnabled] and kept for the rest of the call, even while the
@@ -801,7 +804,12 @@ internal class RustMatrixRtcMediaSession(
                         videoCodec = videoCodec.toFfi(),
                         // Lattice: the server's budget caps the top layer, with the viewers there are now; the
                         // lower layers are LiveKit's own and below any cap.
-                        videoEncoding = publicationBudgets.cameraEncoding(camera.format.output.width, camera.format.output.height, videoCodec),
+                        videoEncoding = publicationBudgets.cameraEncoding(
+                            width = camera.format.output.width,
+                            height = camera.format.output.height,
+                            codec = videoCodec,
+                            resolution = cameraResolution,
+                        ),
                     )
                 )
             }.also { cameraTrack = it }

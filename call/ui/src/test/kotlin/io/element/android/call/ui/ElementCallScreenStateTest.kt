@@ -20,6 +20,7 @@ import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.ElementCallVersion
 import io.element.android.call.api.rtc.MatrixRtcAudioLevel
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcParticipant
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
@@ -1044,6 +1045,21 @@ class ElementCallScreenStateTest {
         aCameraParticipant(A_LOCAL_MEMBER_ID, isLocal = true, isCameraMuted = false),
         aCameraParticipant(A_REMOTE_MEMBER_ID, isLocal = false, isCameraMuted = false),
     )
+
+    /** Lattice: the camera's size, 720p until chosen, as the Preferences sheet shows it. */
+    @Test
+    fun `the camera's size reaches the controller and is shown as kept`() = runTest {
+        val controller = FakeElementCallController(initialState = aConnectedSnapshot())
+
+        moleculeFlow(RecompositionMode.Immediate) { rememberElementCallScreenState(controller, aNavigator()) }.test {
+            val initial = awaitItem()
+            assertThat(initial.cameraResolution).isEqualTo(MatrixRtcCameraResolution.HD_720P)
+            initial.eventSink(ElementCallScreenEvent.SetCameraResolution(MatrixRtcCameraResolution.FULL_HD_1080P))
+            consumeItemsUntilPredicate { it.cameraResolution == MatrixRtcCameraResolution.FULL_HD_1080P }
+            assertThat(controller.preferences.value.cameraResolution).isEqualTo(MatrixRtcCameraResolution.FULL_HD_1080P)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     /** The core's tiles default to its shape for [participants]; pass [tiles] to rank them yourself. */
     @Test

@@ -18,6 +18,7 @@ import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
 import io.element.android.call.api.rtc.MatrixRtcAudioLevel
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcConnectionLossReason
 import io.element.android.call.api.rtc.MatrixRtcConnectionState
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
@@ -448,6 +449,7 @@ fun anElementCallScreenState(
     screenShare: MatrixRtcScreenShareOptions = MatrixRtcScreenShareOptions.DEFAULT,
     stageLayout: ElementCallStageLayout = ElementCallStageLayout.AUTOMATIC,
     aloneTimeout: ElementCallAloneTimeout? = ElementCallAloneTimeout.FIVE_MINUTES,
+    cameraResolution: MatrixRtcCameraResolution = MatrixRtcCameraResolution.DEFAULT,
     playbackVolumes: Map<MatrixRtcPlaybackSource, MatrixRtcPlaybackVolume> = emptyMap(),
     volumeTile: CallTileData? = null,
     videoCodecs: List<MatrixRtcVideoCodec> = listOf(MatrixRtcVideoCodec.AUTO, MatrixRtcVideoCodec.VP8, MatrixRtcVideoCodec.H264, MatrixRtcVideoCodec.VP9),
@@ -535,6 +537,7 @@ fun anElementCallScreenState(
     screenShare = screenShare,
     stageLayout = stageLayout,
     aloneTimeout = aloneTimeout,
+    cameraResolution = cameraResolution,
     playbackVolumes = playbackVolumes.toImmutableMap(),
     volumeTile = volumeTile,
     videoCodecs = videoCodecs.toImmutableList(),

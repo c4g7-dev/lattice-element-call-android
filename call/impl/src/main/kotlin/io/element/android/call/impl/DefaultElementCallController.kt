@@ -34,6 +34,7 @@ import io.element.android.call.api.rtc.MatrixRtcCallEvent
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallKind
 import io.element.android.call.api.rtc.MatrixRtcCallStatus
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
@@ -651,6 +652,8 @@ internal class DefaultElementCallController(
 
     override fun setStageLayout(layout: ElementCallStageLayout) = storedPreferences.setStageLayout(layout)
 
+    override fun setCameraResolution(resolution: MatrixRtcCameraResolution) = storedPreferences.setCameraResolution(resolution)
+
     override fun setAloneTimeout(timeout: ElementCallAloneTimeout) = storedPreferences.setAloneTimeout(timeout)
 
     override fun setPlaybackVolume(source: MatrixRtcPlaybackSource, volume: MatrixRtcPlaybackVolume) {
@@ -866,7 +869,7 @@ internal class DefaultElementCallController(
 
         coroutineScope {
             val joinObservers = startJoinObservers(joined, attempt)
-            connectMediaAndObserve(joined, storedVideoCodec, attempt)?.let { (failure, report) ->
+            connectMediaAndObserve(joined, storedVideoCodec, joinPreferences.cameraResolution, attempt)?.let { (failure, report) ->
                 joinObservers.cancel()
                 fail(attempt, report, failure)
             }
@@ -902,12 +905,18 @@ internal class DefaultElementCallController(
     private suspend fun CoroutineScope.connectMediaAndObserve(
         joined: MatrixRtcCall,
         storedVideoCodec: MatrixRtcVideoCodec,
+        cameraResolution: MatrixRtcCameraResolution,
         attempt: ElementCallAnalyticsReporter,
     ): Pair<ElementCallFailure.Other, FailureReport>? {
         // Asked here rather than at the start of the join: the room is open, so the core is loaded. A stored codec the
         // device cannot encode, from a restored backup or another device, publishes as Auto and stays stored (043 C2).
         val videoCodec = storedVideoCodec.takeIf { it in videoCodecs } ?: MatrixRtcVideoCodec.AUTO
-        val connected = joined.connectMedia(isSfuFallbackEnabled = options.isSfuFallbackEnabled, videoCodec = videoCodec).getOrElse {
+        // Lattice: the camera's size as the join read it, like the codec.
+        val connected = joined.connectMedia(
+            isSfuFallbackEnabled = options.isSfuFallbackEnabled,
+            videoCodec = videoCodec,
+            cameraResolution = cameraResolution,
+        ).getOrElse {
             return ElementCallFailure.Other("Media failed: ${it.message}", isJoinFailure = true) to FailureReport.MEDIA_NOT_ATTACHED
         }
         call = connected

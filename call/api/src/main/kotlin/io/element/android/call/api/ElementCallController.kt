@@ -8,6 +8,7 @@
 package io.element.android.call.api
 
 import io.element.android.call.api.audio.CallAudioDevice
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
@@ -154,6 +155,9 @@ interface ElementCallController {
 
     /** How the stage arranges its tiles, at once. */
     fun setStageLayout(layout: ElementCallStageLayout)
+
+    /** Lattice: the size the camera is sent at, from the next join; a call in progress keeps its own. */
+    fun setCameraResolution(resolution: MatrixRtcCameraResolution)
 
     /** InterCom: how long a DM call waits alone from now on, a running wait included. Kept for the next calls. */
     fun setAloneTimeout(timeout: ElementCallAloneTimeout)

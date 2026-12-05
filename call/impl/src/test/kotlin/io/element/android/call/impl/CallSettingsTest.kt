@@ -16,6 +16,7 @@ import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallRoomContext
 import io.element.android.call.api.analytics.NoOpElementCallAnalytics
 import io.element.android.call.api.rtc.MatrixRtcCallEvent
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcJoinException
 import io.element.android.call.api.rtc.MatrixRtcLocalState
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
@@ -136,6 +137,28 @@ class CallSettingsTest {
         controller.startCall(ElementCallData(roomId = A_ROOM_ID, isAudioCall = true, isStartingCall = true))
         joinFully(controller)
         assertThat(rtcClient.lastCall?.lastVideoCodec).isEqualTo(MatrixRtcVideoCodec.VP9)
+    }
+
+    @Test
+    fun `Lattice - the camera's size is 720p until chosen, kept, and read at the next join`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val store = FakeElementCallPreferencesStore()
+        val controller = createController(rtcClient = rtcClient, preferencesStore = store)
+        assertThat(controller.preferences.value.cameraResolution).isEqualTo(MatrixRtcCameraResolution.HD_720P)
+        joinFully(controller)
+        assertThat(rtcClient.lastCall?.lastCameraResolution).isEqualTo(MatrixRtcCameraResolution.HD_720P)
+
+        controller.setCameraResolution(MatrixRtcCameraResolution.FULL_HD_1080P)
+        runCurrent()
+        assertThat(store.cameraResolution).isEqualTo(MatrixRtcCameraResolution.FULL_HD_1080P)
+        assertThat(controller.preferences.value.cameraResolution).isEqualTo(MatrixRtcCameraResolution.FULL_HD_1080P)
+        assertThat(rtcClient.lastCall?.connectMediaCount).isEqualTo(1)
+
+        controller.hangUp()
+        runCurrent()
+        controller.startCall(ElementCallData(roomId = A_ROOM_ID, isAudioCall = true, isStartingCall = true))
+        joinFully(controller)
+        assertThat(rtcClient.lastCall?.lastCameraResolution).isEqualTo(MatrixRtcCameraResolution.FULL_HD_1080P)
     }
 
     @Test

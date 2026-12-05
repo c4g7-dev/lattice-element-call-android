@@ -15,6 +15,7 @@ import io.element.android.call.api.ElementCallInterruption
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.rtc.MatrixRtcAudioLevel
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
@@ -230,6 +231,8 @@ data class ElementCallScreenState(
     val stageLayout: ElementCallStageLayout,
     /** InterCom: how long a DM call waits alone, for the Preferences sheet; null where the host has not turned that on. */
     val aloneTimeout: ElementCallAloneTimeout?,
+    /** Lattice: the size the camera is sent at from the next join, for the Preferences sheet. */
+    val cameraResolution: MatrixRtcCameraResolution,
     /** How loud each user's voice and share is played here, where that is not as sent. */
     val playbackVolumes: ImmutableMap<MatrixRtcPlaybackSource, MatrixRtcPlaybackVolume>,
     /** The tile whose volume sheet is open, see [ElementCallScreenEvent.ShowTileVolume]; null when none is. */

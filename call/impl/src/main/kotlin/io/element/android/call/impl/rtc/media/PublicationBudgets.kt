@@ -7,6 +7,7 @@
 
 package io.element.android.call.impl.rtc.media
 
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
@@ -30,10 +31,20 @@ internal class PublicationBudgets {
      * The encoding of the camera's publication, [width] by [height]: its top layer held to the budget where that lowers
      * what LiveKit would send it at, its frame rate LiveKit's own. Null where the budget does not lower it, which leaves
      * the encoding to the core, as upstream.
+     *
+     * Lattice: at [resolution]'s own bitrate where it has one and the camera reaches its size (1080p at 6 Mbit/s), held to
+     * the budget the same way.
      */
-    fun cameraEncoding(width: Int, height: Int, codec: MatrixRtcVideoCodec): FfiVideoEncodingLimits? =
-        hold(MatrixRtcStreamKind.CAMERA, width, height, chosen = CameraDefaultBitrate.of(width, height, codec))
-            ?.let { FfiVideoEncodingLimits(maxBitrateBps = it.toULong(), maxFramerate = null) }
+    fun cameraEncoding(
+        width: Int,
+        height: Int,
+        codec: MatrixRtcVideoCodec,
+        resolution: MatrixRtcCameraResolution = MatrixRtcCameraResolution.DEFAULT,
+    ): FfiVideoEncodingLimits? {
+        val own = resolution.maxBitrateBps?.takeIf { minOf(width, height) >= resolution.shortEdge }
+        val bitrate = hold(MatrixRtcStreamKind.CAMERA, width, height, chosen = own ?: CameraDefaultBitrate.of(width, height, codec)) ?: own
+        return bitrate?.let { FfiVideoEncodingLimits(maxBitrateBps = it.toULong(), maxFramerate = null) }
+    }
 
     /** The encoding of a screen share of [width] by [height] at [chosen] bit/s and [framesPerSecond]: held to the budget where that lowers it. */
     fun screenEncoding(width: Int, height: Int, chosen: Long, framesPerSecond: Int): FfiVideoEncodingLimits {

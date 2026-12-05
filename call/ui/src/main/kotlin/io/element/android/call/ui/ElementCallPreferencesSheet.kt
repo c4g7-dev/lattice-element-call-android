@@ -30,6 +30,7 @@ import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
 import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.ui.preview.ElementCallPreview
 import io.element.android.call.ui.preview.PreviewsDayNight
 import io.element.android.call.ui.theme.ElementCallTheme
@@ -102,6 +103,20 @@ internal fun ElementCallPreferencesContent(state: ElementCallScreenState, modifi
                 onSelect = { state.eventSink(ElementCallScreenEvent.SetAloneTimeout(it)) },
             )
         }
+        // Lattice: 720p unless the user asks for the desktop's 1080p; a phone runs warm at it.
+        val cameraLabels = mapOf(
+            MatrixRtcCameraResolution.HD_720P to stringResource(R.string.element_call_preferences_camera_720p),
+            MatrixRtcCameraResolution.FULL_HD_1080P to stringResource(R.string.element_call_preferences_camera_1080p),
+        )
+        ElementCallSettingsChoices(
+            title = stringResource(R.string.element_call_preferences_camera),
+            options = MatrixRtcCameraResolution.entries.toImmutableList(),
+            selected = state.cameraResolution,
+            label = cameraLabels::getValue,
+            description = stringResource(R.string.element_call_preferences_camera_description),
+            testTag = ElementCallTestTags::preferencesCameraResolution,
+            onSelect = { state.eventSink(ElementCallScreenEvent.SetCameraResolution(it)) },
+        )
         ElementCallSettingsSection(stringResource(R.string.element_call_preferences_sound_effects)) {
             SoundEffectsVolumeRow(
                 volume = state.soundEffectsVolume,
@@ -170,5 +185,7 @@ open class PreferencesElementCallScreenStatePreviewParam : PreviewParameterProvi
             anElementCallScreenState(showsReactions = false, playsReactionSounds = true),
             anElementCallScreenState(showsReactions = false, playsReactionSounds = false),
             anElementCallScreenState(stageLayout = ElementCallStageLayout.EQUAL_GRID),
+            // Lattice: the camera at 1080p.
+            anElementCallScreenState(cameraResolution = MatrixRtcCameraResolution.FULL_HD_1080P),
         )
 }
