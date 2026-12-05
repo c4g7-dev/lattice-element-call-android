@@ -97,4 +97,74 @@ class ElementCallMinimizedBarTest : RobolectricTest() {
         onNodeWithTag(ElementCallTestTags.MINIMIZED_DEAFEN)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Deafened"))
     }
+
+    /** Lattice: the camera and the share where the host gives them, the share only on a call that can share; each calls back once. */
+    @Test
+    fun `the camera and the share are drawn where given and call back`() = runAndroidComposeUiTest<ComponentActivity> {
+        var call by mutableStateOf(aCallSnapshot())
+        val cameras = EnsureCalledOnce()
+        val shares = EnsureCalledOnce()
+        setContent {
+            ElementCallMinimizedBar(
+                call = call,
+                onToggleMicrophone = {},
+                onHangUp = {},
+                onClick = {},
+                onToggleCamera = cameras,
+                onToggleScreenShare = shares,
+            )
+        }
+        onNodeWithTag(ElementCallTestTags.MINIMIZED_SCREEN_SHARE).assertDoesNotExist()
+
+        call = aCallSnapshot().copy(isScreenShareAvailable = true)
+        clickOnContentDescription(R.string.element_call_a11y_turn_camera_on)
+        clickOnContentDescription(R.string.element_call_a11y_start_screen_share)
+
+        cameras.assertSuccess()
+        shares.assertSuccess()
+    }
+
+    /** Lattice: a bar given neither draws neither, as before. */
+    @Test
+    fun `a bar given no camera and no share draws neither`() = runAndroidComposeUiTest<ComponentActivity> {
+        setContent {
+            ElementCallMinimizedBar(
+                call = aCallSnapshot().copy(isScreenShareAvailable = true),
+                onToggleMicrophone = {},
+                onHangUp = {},
+                onClick = {},
+            )
+        }
+
+        onNodeWithTag(ElementCallTestTags.MINIMIZED_CAMERA).assertDoesNotExist()
+        onNodeWithTag(ElementCallTestTags.MINIMIZED_SCREEN_SHARE).assertDoesNotExist()
+    }
+
+    /** Lattice: the labels are what a tap does: turn a camera off, stop a share, and say why a refused camera cannot start. */
+    @Test
+    fun `the camera and the share say what a tap does`() = runAndroidComposeUiTest<ComponentActivity> {
+        var call by mutableStateOf(
+            aCallSnapshot().copy(isScreenShareAvailable = true, isScreenSharing = true, isCameraPermissionGranted = true, isCameraEnabled = true),
+        )
+        val cameras = mutableListOf<Unit>()
+        val shares = mutableListOf<Unit>()
+        setContent {
+            ElementCallMinimizedBar(
+                call = call,
+                onToggleMicrophone = {},
+                onHangUp = {},
+                onClick = {},
+                onToggleCamera = { cameras += Unit },
+                onToggleScreenShare = { shares += Unit },
+            )
+        }
+
+        clickOnContentDescription(R.string.element_call_a11y_turn_camera_off)
+        clickOnContentDescription(R.string.element_call_a11y_stop_screen_share)
+        call = aCallSnapshot().copy(isCameraPermissionRefused = true)
+        clickOnContentDescription(R.string.element_call_a11y_camera_blocked)
+
+        assertThat(cameras).hasSize(2)
+        assertThat(shares).hasSize(1)
+    }
 }

@@ -121,6 +121,13 @@ class CallSpotlightMemory internal constructor(
     var smallCallSpeakerId: String? by mutableStateOf(smallCallSpeakerId)
         internal set
 
+    /**
+     * Lattice: the minimised bar asked the call screen to open with the share sheet, to choose how to share. Not saved: it
+     * is spent by the screen it opens, within the same process.
+     */
+    var opensScreenShareSheet: Boolean by mutableStateOf(false)
+        internal set
+
     internal companion object {
         val Saver: Saver<CallSpotlightMemory, List<String?>> = Saver(
             save = {

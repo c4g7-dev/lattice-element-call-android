@@ -35,6 +35,18 @@ open class ElementCallSnapshotPreviewParam : PreviewParameterProvider<ElementCal
                 connectedAtElapsedMs = 0L,
                 roomName = "A room with a name long enough that it has to be cut short",
             ),
+            // Lattice: the camera on and the screen shared, from the bar.
+            aCallSnapshot(connection = ElementCallConnection.Connected, connectedAtElapsedMs = 0L).copy(
+                isScreenShareAvailable = true,
+                isScreenSharing = true,
+                isCameraPermissionGranted = true,
+                isCameraEnabled = true,
+            ),
+            // Lattice: the camera refused, so the bar's camera is blocked; the share is there to start.
+            aCallSnapshot(connection = ElementCallConnection.Connected, connectedAtElapsedMs = 0L).copy(
+                isScreenShareAvailable = true,
+                isCameraPermissionRefused = true,
+            ),
         )
 }
 

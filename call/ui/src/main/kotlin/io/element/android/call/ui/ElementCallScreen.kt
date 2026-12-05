@@ -932,7 +932,7 @@ private fun RoundCallButton(
 
 /** InterCom: a small red disc with a white cross, on the corner of a device that cannot be used. */
 @Composable
-private fun UnavailableBadge(modifier: Modifier = Modifier) {
+internal fun UnavailableBadge(modifier: Modifier = Modifier) {
     val disc = ElementCallTheme.colors.hangUp
     val cross = ElementCallTheme.colors.onOverlay
     Canvas(modifier.size(UNAVAILABLE_BADGE_SIZE)) {

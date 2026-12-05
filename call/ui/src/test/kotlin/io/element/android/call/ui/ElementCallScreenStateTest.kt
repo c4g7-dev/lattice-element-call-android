@@ -285,6 +285,22 @@ class ElementCallScreenStateTest {
         }
     }
 
+    /** Lattice: the minimised bar's share button opens the call screen at the share sheet, and the request is spent. */
+    @Test
+    fun `the bar's request opens the screen at the share sheet, once`() = runTest {
+        val controller = FakeElementCallController(initialState = aConnectedSnapshot().copy(isScreenShareAvailable = true))
+        val memory = CallSpotlightMemory(shownHeroId = null, lastSpeakerId = null, lastHeroes = emptyList(), spotlightId = null)
+        memory.opensScreenShareSheet = true
+
+        moleculeFlow(RecompositionMode.Immediate) { rememberElementCallScreenState(controller, aNavigator(), memory) }.test {
+            val sheet = consumeItemsUntilPredicate { it.settingsSheet == ElementCallSettingsSheet.SCREEN_SHARE }.last()
+            assertThat(memory.opensScreenShareSheet).isFalse()
+            sheet.eventSink(ElementCallScreenEvent.DismissSettingsSheet)
+            consumeItemsUntilPredicate { it.settingsSheet == null }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     @Test
     fun `the remaining controls are forwarded as they are`() = runTest {
         val controller = FakeElementCallController(initialState = aConnectedSnapshot())

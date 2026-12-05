@@ -235,6 +235,39 @@ class ElementCallOverlayTest : RobolectricTest() {
             assertThat(controller.microphonePermissionAnswers).containsExactly(true)
         }
 
+    /** Lattice: the bar's camera turns an allowed camera on and off without opening the call screen. */
+    @Test
+    fun `the bar's camera toggles a camera that is allowed`() = runAndroidComposeUiTest<ComponentActivity> {
+        val controller = FakeElementCallController(initialState = aConnectedCall(isMaximized = false).copy(isCameraPermissionGranted = true))
+        setOverlay(controller)
+
+        clickOnContentDescription(R.string.element_call_a11y_turn_camera_on)
+        controller.state.value = aConnectedCall(isMaximized = false).copy(isCameraPermissionGranted = true, isCameraEnabled = true)
+        clickOnContentDescription(R.string.element_call_a11y_turn_camera_off)
+
+        assertThat(controller.cameraEnabledCalls).containsExactly(true, false).inOrder()
+        assertThat(controller.maximizedCalls).isEmpty()
+    }
+
+    /** Lattice: the bar's share stops a share at once; starting one opens the call screen, to choose how to share. */
+    @Test
+    fun `the bar's share stops a share, and opens the call screen to start one`() = runAndroidComposeUiTest<ComponentActivity> {
+        val controller = FakeElementCallController(
+            initialState = aConnectedCall(isMaximized = false).copy(isScreenShareAvailable = true, isScreenSharing = true),
+        )
+        setOverlay(controller)
+
+        clickOnContentDescription(R.string.element_call_a11y_stop_screen_share)
+        assertThat(controller.screenShareTokens).containsExactly(null)
+        assertThat(controller.maximizedCalls).isEmpty()
+
+        controller.state.value = aConnectedCall(isMaximized = false).copy(isScreenShareAvailable = true)
+        clickOnContentDescription(R.string.element_call_a11y_start_screen_share)
+
+        assertThat(controller.maximizedCalls).containsExactly(true)
+        assertThat(controller.screenShareTokens).containsExactly(null)
+    }
+
     /** A host screen's own back handler, as Element X's room screen has. */
     private class HostBack {
         var count = 0

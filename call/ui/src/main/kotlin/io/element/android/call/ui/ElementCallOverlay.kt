@@ -8,6 +8,11 @@
 package io.element.android.call.ui
 
 import android.app.ActivityOptions
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -47,6 +52,7 @@ import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.ui.theme.ElementCallStyle
 import io.element.android.call.ui.theme.ElementCallTheme
 import io.element.android.call.ui.util.scaffoldScrollableContentInsets
+import timber.log.Timber
 
 /**
  * Draws a minimized call above the host's content as a bar, and opens [ElementCallActivity] when the call
@@ -74,6 +80,8 @@ fun ElementCallOverlay(
     val isBarVisible = current != null && !current.isMaximized
     var barBounds by remember { mutableStateOf<IntRect?>(null) }
     var isOpeningFromBar by remember { mutableStateOf(false) }
+    // What the call still needs from this window while the call screen is closed; it draws nothing.
+    val minimized = if (controller != null && current != null) rememberMinimizedCall(controller = controller, current = current) else null
     Column(modifier = modifier) {
         val statusBarTopPadding = if (LocalInspectionMode.current) {
             24.dp
@@ -101,6 +109,9 @@ fun ElementCallOverlay(
                         call = current,
                         onToggleMicrophone = { controller.setMicrophoneMuted(!current.isMicrophoneMuted) },
                         onToggleDeafen = { controller.setDeafened(!current.isDeafened) },
+                        // Kept while the bar leaves for the call screen, so its buttons do not vanish as it fades.
+                        onToggleCamera = { minimized?.let { toggleCameraFromBar(controller, current, it.permissions) } },
+                        onToggleScreenShare = { minimized?.let { toggleScreenShareFromBar(controller, current, it.spotlightMemory) } },
                         onHangUp = controller::hangUp,
                         onClick = {
                             isOpeningFromBar = true
@@ -123,8 +134,17 @@ fun ElementCallOverlay(
             if (current == null) forgetCallSpotlightMemory(controller)
         }
     }
+    if (minimized != null && minimized.permissions.isCameraRefusedDialogVisible) {
+        val context = LocalContext.current
+        CameraRefusedDialog(
+            onOpenSettings = {
+                minimized.permissions.dismissCameraRefusedDialog()
+                context.openAppSettings()
+            },
+            onDismiss = minimized.permissions.dismissCameraRefusedDialog,
+        )
+    }
     if (controller != null && current != null) {
-        MinimizedCall(controller = controller, current = current)
         OpenCallScreen(
             shouldOpen = current.isMaximized && !isInPictureInPicture,
             fromBounds = barBounds?.takeIf { isOpeningFromBar },
@@ -133,14 +153,55 @@ fun ElementCallOverlay(
     }
 }
 
-/** What the call still needs from this window while the call screen is closed. */
+/** Lattice: what the bar's buttons need while the call is minimised. */
+private data class MinimizedCallState(
+    val permissions: CallPermissions,
+    val spotlightMemory: CallSpotlightMemory,
+)
+
+/** What the call still needs from this window while the call screen is closed; null while it is open. */
 @Composable
-private fun MinimizedCall(controller: ElementCallController, current: ElementCallSnapshot) {
+private fun rememberMinimizedCall(controller: ElementCallController, current: ElementCallSnapshot): MinimizedCallState? {
     val spotlightMemory = rememberCallSpotlightMemory(controller)
     CallLayoutEffects(controller = controller, current = current, spotlightMemory = spotlightMemory)
-    if (!current.isMaximized) {
-        UnmountedStageWindow(controller = controller, current = current, spotlightMemory = spotlightMemory, isStageMounted = false)
-        rememberCallPermissions(controller = controller, current = current)
+    if (current.isMaximized) return null
+    UnmountedStageWindow(controller = controller, current = current, spotlightMemory = spotlightMemory, isStageMounted = false)
+    val permissions = rememberCallPermissions(controller = controller, current = current)
+    return MinimizedCallState(permissions = permissions, spotlightMemory = spotlightMemory)
+}
+
+/** Lattice: the bar's camera does what the call screen's does: on and off once allowed, and asks first when it is not. */
+private fun toggleCameraFromBar(controller: ElementCallController, current: ElementCallSnapshot, permissions: CallPermissions) {
+    when {
+        // No camera to turn on; the button says so.
+        !current.hasCamera -> Unit
+        current.isCameraPermissionGranted -> controller.setCameraEnabled(!current.isCameraEnabled)
+        // The controller turns the camera on itself once the answer comes back yes.
+        else -> permissions.requestCamera()
+    }
+}
+
+/**
+ * Lattice: the bar's screen share stops a share at once. Starting one is chosen in the share sheet, so the call screen
+ * opens with it.
+ */
+private fun toggleScreenShareFromBar(controller: ElementCallController, current: ElementCallSnapshot, spotlightMemory: CallSpotlightMemory) {
+    if (current.isScreenSharing) {
+        controller.setScreenShareEnabled(token = null)
+    } else if (current.canStartScreenShare) {
+        spotlightMemory.opensScreenShareSheet = true
+        controller.setMaximized(true)
+    }
+}
+
+/** The app's page in the system settings, where a permission Android no longer asks for is given. */
+private fun Context.openAppSettings() {
+    val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        startActivity(appDetails)
+    } catch (e: ActivityNotFoundException) {
+        Timber.w(e, "ElementCall: no app settings to open")
     }
 }
 

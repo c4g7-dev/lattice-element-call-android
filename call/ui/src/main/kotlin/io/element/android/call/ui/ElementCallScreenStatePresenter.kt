@@ -78,6 +78,12 @@ fun rememberElementCallScreenState(
     // Saved across rotation and backgrounding; picture-in-picture and minimising dispose this presenter, so the sheet
     // is closed when the screen comes back (037 R12a). One slot for every settings sheet, so each behaves alike (043 R5).
     var settingsSheet by rememberSaveable { mutableStateOf<ElementCallSettingsSheet?>(null) }
+    // Lattice: opened with the share sheet when the minimised bar's share button asked for it.
+    LaunchedEffect(spotlightMemory.opensScreenShareSheet) {
+        if (!spotlightMemory.opensScreenShareSheet) return@LaunchedEffect
+        spotlightMemory.opensScreenShareSheet = false
+        settingsSheet = ElementCallSettingsSheet.SCREEN_SHARE
+    }
     val preferences by controller.preferences.collectAsState()
     val latestSnapshot by rememberUpdatedState(current)
     // Named once, as the reaction appears, and kept for its flight whatever the sender does next (037 R7, R7a).
@@ -496,19 +502,14 @@ private fun ElementCallSnapshot?.toState(
     selectedAudioDevice = this?.selectedAudioDevice,
     isMicrophonePermissionGranted = this?.isMicrophonePermissionGranted == true,
     isCameraEnabled = this?.isCameraEnabled == true,
-    cameraState = ElementCallCameraState.of(
-        hasCamera = this?.hasCamera != false,
-        isPermissionRefused = this?.isCameraPermissionRefused == true,
-        isPermissionGranted = this?.isCameraPermissionGranted == true,
-        isEnabled = this?.isCameraEnabled == true,
-    ),
+    cameraState = this?.cameraState() ?: ElementCallCameraState.OFF,
     aloneDeadlineElapsedMs = this?.aloneDeadlineElapsedMs,
     isFrontCamera = this?.isFrontCamera != false,
     isCameraSwitchAvailable = this?.isCameraSwitchAvailable != false,
     isCameraPermissionGranted = this?.isCameraPermissionGranted == true,
     isScreenShareAvailable = this?.isScreenShareAvailable == true,
     isScreenSharing = this?.isScreenSharing == true,
-    isScreenShareStartEnabled = this?.ownTile?.connection.let { it != MatrixRtcConnectionState.RECONNECTING && it != MatrixRtcConnectionState.UNREACHABLE },
+    isScreenShareStartEnabled = this?.canStartScreenShare ?: true,
     isTileStatsVisible = this?.isTileStatsVisible == true,
     videoFrames = videoFrames,
     roomName = this?.roomName,
@@ -567,3 +568,15 @@ internal const val MIN_FOCUS_TILES = 3
  */
 internal fun canFocusIn(tiles: List<CallTileData>): Boolean =
     tiles.count { it.ring == null } >= MIN_FOCUS_TILES && !SmallCallLayout.isFullBleed(tiles)
+
+/** InterCom: the camera as its buttons show it, on the call screen and on the minimised bar. */
+internal fun ElementCallSnapshot.cameraState() = ElementCallCameraState.of(
+    hasCamera = hasCamera,
+    isPermissionRefused = isCameraPermissionRefused,
+    isPermissionGranted = isCameraPermissionGranted,
+    isEnabled = isCameraEnabled,
+)
+
+/** Whether a share can start now: not while our own media connection is being re-established or cannot be reached. */
+internal val ElementCallSnapshot.canStartScreenShare: Boolean
+    get() = ownTile?.connection.let { it != MatrixRtcConnectionState.RECONNECTING && it != MatrixRtcConnectionState.UNREACHABLE }

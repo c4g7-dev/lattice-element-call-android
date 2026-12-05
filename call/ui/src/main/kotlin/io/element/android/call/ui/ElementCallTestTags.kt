@@ -99,6 +99,8 @@ object ElementCallTestTags {
 
     /** Lattice: deafen in the minimized call's bar. */
     const val MINIMIZED_DEAFEN = "minimizedDeafen"
+    const val MINIMIZED_CAMERA = "minimizedCamera"
+    const val MINIMIZED_SCREEN_SHARE = "minimizedScreenShare"
 
     /** The hand and the share, as the bar's own control or as the More sheet's row. */
     const val RAISED_HAND = "raisedHand"
