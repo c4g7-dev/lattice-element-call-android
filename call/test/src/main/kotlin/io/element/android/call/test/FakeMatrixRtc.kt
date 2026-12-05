@@ -31,6 +31,7 @@ import io.element.android.call.api.rtc.MatrixRtcRoom
 import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
 import io.element.android.call.api.rtc.MatrixRtcSendStats
+import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
@@ -299,6 +300,18 @@ class FakeMatrixRtcMediaSession(
         sendStatsCount++
         return sendStats[kind]
     }
+
+    /** Lattice: every budget [setServerBudget] was given, in order. */
+    val serverBudgets = mutableListOf<MatrixRtcServerBudget?>()
+
+    /** Lattice: what [serverLimitBps] answers for each kind; nothing by default. */
+    val serverLimits = mutableMapOf<MatrixRtcStreamKind, Long>()
+
+    override fun setServerBudget(budget: MatrixRtcServerBudget?) {
+        serverBudgets += budget
+    }
+
+    override fun serverLimitBps(kind: MatrixRtcStreamKind): Long? = serverLimits[kind]
 
     /** Every set [setComposedTiles] was given, in order. */
     val composedTiles = mutableListOf<Set<MatrixRtcTileId>>()

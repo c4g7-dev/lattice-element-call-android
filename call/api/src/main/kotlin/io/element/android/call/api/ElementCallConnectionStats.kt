@@ -50,6 +50,13 @@ data class ElementCallConnectionStats(
     val camera: ElementCallVideoSend? = null,
     /** Our screen as it is sent, while the card is open and we share it. */
     val screenShare: ElementCallVideoSend? = null,
+    /**
+     * Lattice: what the server's budget holds our camera's top layer to, in bit/s, while the camera is on; null where it
+     * does not lower it.
+     */
+    val cameraServerLimitBps: Long? = null,
+    /** Lattice: what the server's budget holds our screen share to, in bit/s, while we share; null where it does not lower it. */
+    val screenShareServerLimitBps: Long? = null,
 )
 
 /** Lattice: a picture of ours as it goes out: its largest layer that is sent, and the bits of all of them. */

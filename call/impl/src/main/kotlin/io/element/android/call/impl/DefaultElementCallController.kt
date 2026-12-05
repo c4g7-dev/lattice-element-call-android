@@ -52,6 +52,7 @@ import io.element.android.call.api.rtc.MatrixRtcRingPhase
 import io.element.android.call.api.rtc.MatrixRtcRoom
 import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
+import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcTileId
@@ -69,6 +70,7 @@ import io.element.android.call.impl.audio.JoinLeaveSoundPolicy
 import io.element.android.call.impl.audio.RaisedHandSoundPolicy
 import io.element.android.call.impl.audio.voiceCue
 import io.element.android.call.impl.connection.CallConnectionMeter
+import io.element.android.call.impl.connection.CallServerBudget
 import io.element.android.call.impl.connection.CallServerPinger
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -324,6 +326,9 @@ internal class DefaultElementCallController(
     /** Separate from [callJob] because the room is wanted before the microphone is granted. */
     private var roomJob: Job? = null
 
+    /** Lattice: the homeserver's budget for the running call, read from when it is asked for; null without a source. */
+    private var serverBudget: CallServerBudget? = null
+
     /** The running call's analytics (feature-hq 044), from [startCall] to [endCall]. */
     private var reporter: ElementCallAnalyticsReporter? = null
 
@@ -412,6 +417,8 @@ internal class DefaultElementCallController(
                 // Started here rather than after joining, because the bar is on screen from this
                 // moment and a call labelled with a room id would be worse than one labelled late.
                 roomJob = scope.launch { observeRoom(callData) }
+                // Lattice: read while the permission is asked for and the call joins, so it is there when media is.
+                serverBudget = options.serverBudget?.let { CallServerBudget.read(scope, it) }
                 // At the request, not the grant: a refused microphone is an outcome of this attempt (044 R10).
                 // An attempt that ends before the join decides DM or group takes what the room is known to be (044 R25).
                 reporter = ElementCallAnalyticsReporter(analytics, platform::elapsedRealtimeMs, undecidedCallKind = { callKindOf(_state.value?.isDm == true) })
@@ -936,6 +943,17 @@ internal class DefaultElementCallController(
         // Lattice: the codec the card names, Auto as what it stands for.
         launch { followConnection(connected, if (videoCodec == MatrixRtcVideoCodec.AUTO) MatrixRtcVideoCodec.autoCodec else videoCodec) }
 
+        // Lattice: the server's budget follows the people in the call. The core sets a publication's encoding once, when it
+        // publishes, so the camera the call joins with waits for the budget, briefly, to be published under it.
+        serverBudget?.let { budget ->
+            if (wantsCamera && _state.value?.isCameraPermissionGranted == true) {
+                budget.await(SERVER_BUDGET_WAIT)?.let { mbps ->
+                    connected.setServerBudget(MatrixRtcServerBudget(mbps = mbps, viewers = CallServerBudget.viewersOf(joined.memberCount.value)))
+                }
+            }
+            launch { budget.follow(joined.memberCount, connected) }
+        }
+
         // A video call starts with the camera on. The caller asked for video and the callee
         // answered a notification that said video, so making them find the camera button is
         // asking a question they already answered - unless they answered it again by turning the
@@ -1084,7 +1102,11 @@ internal class DefaultElementCallController(
         fun publish() {
             val states = _state.value?.frameEncryption?.values.orEmpty()
             val isEncrypted = if (states.isEmpty()) null else states.any { it == MatrixRtcFrameEncryptionState.OK }
-            val reading = meter.reading(platform.elapsedRealtimeMs(), isEncrypted, videoCodec)
+            // Lattice: with what the server's budget holds our camera and our screen to, under their figures.
+            val reading = meter.reading(platform.elapsedRealtimeMs(), isEncrypted, videoCodec)?.copy(
+                cameraServerLimitBps = call.serverLimitBps(MatrixRtcStreamKind.CAMERA),
+                screenShareServerLimitBps = call.serverLimitBps(MatrixRtcStreamKind.SCREEN_SHARE),
+            )
             updateState { it.copy(connectionStats = reading) }
         }
         launch {
@@ -1214,6 +1236,8 @@ internal class DefaultElementCallController(
             callJob = null
             roomJob?.cancel()
             roomJob = null
+            serverBudget?.cancel()
+            serverBudget = null
             // Before the call handle goes: the shared flows read through it, and a surviving
             // subscriber would otherwise be left collecting from a disconnected session.
             videoSharingScope?.cancel()
@@ -1310,6 +1334,9 @@ internal class DefaultElementCallController(
         /** Lattice: how often the connection's ping is taken while the call is on screen, and while its card is open. */
         val PING_INTERVAL = 5.seconds
         val DETAILED_PING_INTERVAL = 1.seconds
+
+        /** Lattice: how long the camera a call joins with waits for the server's budget, past what joining took. */
+        val SERVER_BUDGET_WAIT = 2.seconds
 
         /**
          * How long to wait for the room context before deciding whether the far end rings. The

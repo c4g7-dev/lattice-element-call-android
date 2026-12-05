@@ -20,6 +20,7 @@ import io.element.android.call.api.ElementCallInterruption
 import io.element.android.call.api.ElementCallOptions
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallRoomContext
+import io.element.android.call.api.ElementCallServerBudget
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.ElementCallWindowRect
@@ -53,6 +54,7 @@ import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
 import io.element.android.call.api.rtc.MatrixRtcSendLayer
 import io.element.android.call.api.rtc.MatrixRtcSendStats
+import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
@@ -83,6 +85,7 @@ import io.element.android.call.tests.testutils.WarmUpRule
 import io.element.android.call.tests.testutils.consumeItemsUntilPredicate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -2650,6 +2653,115 @@ class DefaultElementCallControllerTest {
         assertThat(call.sendStatsCount).isEqualTo(4)
     }
 
+    @Test
+    fun `Lattice - the server's budget reaches the media session with the viewers, as they come and go`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(rtcClient = rtcClient, serverBudget = { 20.0 })
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        val call = rtcClient.lastCall!!
+        val session = call.lastMediaSession!!
+        call.memberCount.value = 3
+        runCurrent()
+        call.memberCount.value = 9
+        runCurrent()
+        assertThat(session.serverBudgets).containsExactly(
+            MatrixRtcServerBudget(mbps = 20.0, viewers = 0),
+            MatrixRtcServerBudget(mbps = 20.0, viewers = 2),
+            MatrixRtcServerBudget(mbps = 20.0, viewers = 8),
+        ).inOrder()
+    }
+
+    @Test
+    fun `Lattice - a server's budget that is not one, or that cannot be read, changes nothing`() = runTest {
+        listOf<ElementCallServerBudget>(
+            ElementCallServerBudget { 0.0 },
+            ElementCallServerBudget { -20.0 },
+            ElementCallServerBudget { 250_000.0 },
+            ElementCallServerBudget { null },
+            ElementCallServerBudget { error("No well-known") },
+        ).forEach { serverBudget ->
+            val rtcClient = FakeMatrixRtcClient()
+            val controller = createController(rtcClient = rtcClient, serverBudget = serverBudget)
+            controller.setMicrophonePermissionGranted(true)
+            runCurrent()
+            assertThat(controller.state.value?.connection).isEqualTo(ElementCallConnection.Connected)
+            assertThat(rtcClient.lastCall?.lastMediaSession?.serverBudgets).isEmpty()
+            controller.hangUp()
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `Lattice - the camera a video call joins with is published under the server's budget`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(
+            rtcClient = rtcClient,
+            isAudioCall = false,
+            serverBudget = {
+                delay(1.seconds)
+                20.0
+            },
+        )
+        controller.setCameraPermissionGranted(true)
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        val session = rtcClient.lastCall?.lastMediaSession!!
+        // Joined before the budget was read: the camera waits for it.
+        assertThat(session.cameraEnabledCalls).isEmpty()
+        advanceTimeBy(1.seconds + 1.milliseconds)
+        assertThat(session.serverBudgets.first()).isEqualTo(MatrixRtcServerBudget(mbps = 20.0, viewers = 0))
+        assertThat(session.cameraEnabledCalls).containsExactly(true)
+    }
+
+    @Test
+    fun `Lattice - a budget slower than its wait does not hold the camera back`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(
+            rtcClient = rtcClient,
+            isAudioCall = false,
+            serverBudget = {
+                delay(DefaultElementCallController.SERVER_BUDGET_WAIT * 3)
+                20.0
+            },
+        )
+        controller.setCameraPermissionGranted(true)
+        controller.setMicrophonePermissionGranted(true)
+        advanceTimeBy(DefaultElementCallController.SERVER_BUDGET_WAIT + 1.milliseconds)
+        val session = rtcClient.lastCall?.lastMediaSession!!
+        assertThat(session.cameraEnabledCalls).containsExactly(true)
+        assertThat(session.serverBudgets).isEmpty()
+        // Followed from when it comes, for what is published next.
+        advanceTimeBy(DefaultElementCallController.SERVER_BUDGET_WAIT * 2)
+        assertThat(session.serverBudgets).containsExactly(MatrixRtcServerBudget(mbps = 20.0, viewers = 0))
+    }
+
+    @Test
+    fun `Lattice - the card tells what the server's budget holds the camera and the share to`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(rtcClient = rtcClient, serverBudget = { 20.0 })
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        val session = rtcClient.lastCall?.lastMediaSession!!
+        session.serverLimits[MatrixRtcStreamKind.CAMERA] = 2_500_000
+        session.serverLimits[MatrixRtcStreamKind.SCREEN_SHARE] = 1_500_000
+        val voice = MatrixRtcStreamRef("aRemoteMemberId", MatrixRtcStreamKind.MICROPHONE)
+        session.receiveStats.value = mapOf(voice to A_RECEIVE_STATS)
+        runCurrent()
+        session.receiveStats.value = mapOf(voice to A_RECEIVE_STATS.copy(packetsReceived = 1_296))
+        runCurrent()
+        val stats = controller.state.value?.connectionStats!!
+        assertThat(stats.cameraServerLimitBps).isEqualTo(2_500_000)
+        assertThat(stats.screenShareServerLimitBps).isEqualTo(1_500_000)
+
+        // Off, or not lowered: no line.
+        session.serverLimits.clear()
+        session.receiveStats.value = mapOf(voice to A_RECEIVE_STATS.copy(packetsReceived = 2_000))
+        runCurrent()
+        assertThat(controller.state.value?.connectionStats?.cameraServerLimitBps).isNull()
+        assertThat(controller.state.value?.connectionStats?.screenShareServerLimitBps).isNull()
+    }
+
     private fun TestScope.createController(
         rtcClient: FakeMatrixRtcClient = FakeMatrixRtcClient(),
         audioDeviceController: FakeCallAudioDeviceController = FakeCallAudioDeviceController(),
@@ -2670,6 +2782,7 @@ class DefaultElementCallControllerTest {
         isDeveloperModeEnabled: Boolean = true,
         preferencesStore: FakeElementCallPreferencesStore = FakeElementCallPreferencesStore(membershipFormat = membershipFormat),
         pinger: CallServerPinger = CallServerPinger.NONE,
+        serverBudget: ElementCallServerBudget? = null,
     ): DefaultElementCallController {
         val controller = DefaultElementCallController(
             scope = backgroundScope,
@@ -2685,6 +2798,7 @@ class DefaultElementCallControllerTest {
                 ringLifetime = ringLifetime,
                 isSfuFallbackEnabled = isSfuFallbackEnabled,
                 isDeveloperModeEnabled = isDeveloperModeEnabled,
+                serverBudget = serverBudget,
             ),
             preferencesStore = preferencesStore,
             analytics = NoOpElementCallAnalytics,

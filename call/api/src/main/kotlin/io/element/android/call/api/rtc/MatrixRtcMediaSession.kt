@@ -75,6 +75,22 @@ interface MatrixRtcMediaSession : AutoCloseable {
     suspend fun sendStats(kind: MatrixRtcStreamKind): MatrixRtcSendStats? = null
 
     /**
+     * Lattice: the homeserver's budget for calls and the people who would watch what we send, or null without a budget.
+     * Applied where our camera and our screen are published: the core sets a publication's encoding when it publishes
+     * it, and cannot change it afterwards, so a change reaches the next screen share, and the camera's publication when
+     * it is first turned on in the call.
+     */
+    fun setServerBudget(budget: MatrixRtcServerBudget?) {
+        // Nothing to apply for a session that publishes nothing itself.
+    }
+
+    /**
+     * Lattice: what the server's budget held the publication of our [kind] (the camera or the screen) to, in bit/s, while
+     * it is on; null when it is off, or the budget did not lower it.
+     */
+    fun serverLimitBps(kind: MatrixRtcStreamKind): Long? = null
+
+    /**
      * Declare which tiles the UI currently composes - on screen or within reach of it.
      *
      * What the stats poll is bounded to, so a call of two hundred costs one round trip a second for
@@ -367,3 +383,9 @@ enum class MatrixRtcQualityLimitation {
     BANDWIDTH,
     OTHER,
 }
+
+/**
+ * Lattice: the homeserver's budget for calls, [mbps] (see `ElementCallServerBudget`), and the [viewers] it is shared
+ * between: everybody in the call but us, as the media server sends each of them a copy of what we send.
+ */
+data class MatrixRtcServerBudget(val mbps: Double, val viewers: Int)

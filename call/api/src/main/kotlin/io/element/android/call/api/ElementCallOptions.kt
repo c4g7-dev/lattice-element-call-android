@@ -63,6 +63,11 @@ data class ElementCallOptions(
      * this one holds until they do.
      */
     val aloneTimeout: Duration? = null,
+    /**
+     * Lattice: where the homeserver's budget for calls is read from, once per call. Null, as upstream: the screen share
+     * and the camera are sent at what they would be sent at anyway.
+     */
+    val serverBudget: ElementCallServerBudget? = null,
 ) {
     companion object {
         const val DEFAULT_PARTICIPANT_CAP_FOR_JOIN_LEAVE_SOUNDS = 8

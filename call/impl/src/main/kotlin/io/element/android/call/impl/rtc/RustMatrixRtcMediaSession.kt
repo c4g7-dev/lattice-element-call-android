@@ -26,6 +26,7 @@ import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
 import io.element.android.call.api.rtc.MatrixRtcSendLayer
 import io.element.android.call.api.rtc.MatrixRtcSendStats
+import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcTileId
@@ -39,6 +40,7 @@ import io.element.android.call.impl.rtc.media.AudioCapture
 import io.element.android.call.impl.rtc.media.AudioFormat
 import io.element.android.call.impl.rtc.media.AudioPlayback
 import io.element.android.call.impl.rtc.media.CameraVideoCapture
+import io.element.android.call.impl.rtc.media.PublicationBudgets
 import io.element.android.call.impl.rtc.media.ScreenAudioCapture
 import io.element.android.call.impl.rtc.media.ScreenAudioEncoding
 import io.element.android.call.impl.rtc.media.ScreenAudioFormat
@@ -74,7 +76,6 @@ import org.matrix.rtc.FfiSendStats
 import org.matrix.rtc.FfiStreamKind
 import org.matrix.rtc.FfiVideoCodecPreference
 import org.matrix.rtc.FfiVideoDetail
-import org.matrix.rtc.FfiVideoEncodingLimits
 import org.matrix.rtc.FfiVideoSourceConfig
 import org.matrix.rtc.MediaSession
 import timber.log.Timber
@@ -82,6 +83,14 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
+/**
+ * The core's media session, as [MatrixRtcMediaSession].
+ *
+ * Lattice: the class was at detekt's size limit; the server's budget for calls, whose state is in [PublicationBudgets],
+ * needs a few lines more where the camera and the screen are published, which are not worth splitting the class for,
+ * hence the suppression.
+ */
+@Suppress("LargeClass")
 internal class RustMatrixRtcMediaSession(
     override val localMemberId: String,
     private val mediaSession: MediaSession,
@@ -325,6 +334,16 @@ internal class RustMatrixRtcMediaSession(
      * A screen has no "off" for a publication to represent while idle - see [unpublishScreenShare].
      */
     private var screenTrack: FfiLocalTrack? = null
+
+    /** Lattice: the server's budget, as our camera and screen are published under it. */
+    private val publicationBudgets = PublicationBudgets()
+
+    override fun setServerBudget(budget: MatrixRtcServerBudget?) {
+        publicationBudgets.budget = budget
+    }
+
+    override fun serverLimitBps(kind: MatrixRtcStreamKind): Long? =
+        publicationBudgets.limitOf(kind)?.takeIf { if (kind == MatrixRtcStreamKind.CAMERA) _isCameraEnabled.value else isCapturingScreen }
 
     /** What the device plays, captured with the share and published beside it for as long as the share runs. */
     private var screenAudioCapture: ScreenAudioCapture? = null
@@ -780,6 +799,9 @@ internal class RustMatrixRtcMediaSession(
                         // to expect frames before there are any is shown a grey tile meanwhile.
                         muted = true,
                         videoCodec = videoCodec.toFfi(),
+                        // Lattice: the server's budget caps the top layer, with the viewers there are now; the
+                        // lower layers are LiveKit's own and below any cap.
+                        videoEncoding = publicationBudgets.cameraEncoding(camera.format.output.width, camera.format.output.height, videoCodec),
                     )
                 )
             }.also { cameraTrack = it }
@@ -847,10 +869,8 @@ internal class RustMatrixRtcMediaSession(
                             // started - the reason that call is ordered after screenCapture.start.
                             muted = true,
                             videoCodec = videoCodec.toFfi(),
-                            videoEncoding = FfiVideoEncodingLimits(
-                                maxBitrateBps = bitrate.toULong(),
-                                maxFramerate = format.framesPerSecond.toUInt(),
-                            ),
+                            // Lattice: held to the server's budget, with the viewers there are now, where it lowers it.
+                            videoEncoding = publicationBudgets.screenEncoding(width, height, bitrate, format.framesPerSecond),
                         )
                     )
                 }.also { screenTrack = it }
@@ -911,6 +931,7 @@ internal class RustMatrixRtcMediaSession(
                 .onFailure { Timber.w(it, "MatrixRTC: could not unpublish the screen share") }
         }
         screenTrack = null
+        publicationBudgets.forget(MatrixRtcStreamKind.SCREEN_SHARE)
     }
 
     /**
@@ -1021,6 +1042,7 @@ internal class RustMatrixRtcMediaSession(
         cameraTrack = null
         screenTrack = null
         screenAudioTrack = null
+        publicationBudgets.clear()
     }
 
     private companion object {
