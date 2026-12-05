@@ -9,7 +9,7 @@
 ## InterCom changes
 
 Branch `intercom`, based on the upstream tag `v0.1.2`; versions are `<upstream version>-intercom.<n>`. The artifacts
-are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.9`
+are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.10`
 into `~/.m2`, where the InterCom fork of Element X Android resolves them.
 
 The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.5`
@@ -77,6 +77,13 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
 - **Equal grid.** A second stage layout, chosen in Preferences and kept: every tile the same size, shared screens
   included and shown whole, as large as the stage allows for their number and its orientation; nothing is spotlit.
   A double tap still fills the stage with a tile.
+- **The server's budget for calls.** A host can pass the homeserver's budget (`ElementCallOptions.serverBudget`; the
+  app reads `io.lattice.media.server_egress_budget_mbps` from the client well-known, as the desktop does). The screen
+  share and the camera's top layer are then held to `round(min(chosen, max(budget / max(1, viewers), floor)))`, where
+  viewers are everybody in the call but us and the floor is 1.5 Mbit/s at 1080p, in proportion to the pixels: never
+  raised, the frame rate left alone. The connection card says so, "Screen share limited by the server to 2.5 Mbit/s".
+  The core sets a track's encoding only when it publishes it, so the viewers of that moment count: a share started
+  again, or the camera turned on, follows those who came or left since.
 
 ### The core
 

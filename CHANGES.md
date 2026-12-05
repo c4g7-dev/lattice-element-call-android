@@ -14,6 +14,18 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 _Nothing yet._
 
+## 0.1.2-intercom.10 - 2026-12-05
+
+- `ElementCallOptions` gains `serverBudget` (`ElementCallServerBudget`: the homeserver's budget for calls in Mbit/s, or
+  null), null by default: no budget, as before. The host reads it, from `io.lattice.media.server_egress_budget_mbps`
+  of the client well-known; only a number from 0.001 to 100 000 is a budget. With one, the screen share and the
+  camera's top layer are held to `round(min(chosen, max(budget / max(1, viewers), floor)))`, the floor 1.5 Mbit/s at
+  1080p and in proportion to the pixels; never raised, the frame rate left alone. The core sets an encoding only when
+  it publishes, so a change of viewers reaches the next publication.
+- `MatrixRtcMediaSession` gains `setServerBudget` and `serverLimitBps`, with defaults that do nothing and know nothing,
+  for a host with its own RTC client. `ElementCallConnectionStats` gains `cameraServerLimitBps` and
+  `screenShareServerLimitBps`, and the connection card a line for each, as on the desktop.
+
 ## 0.1.2-intercom.9 - 2026-12-04
 
 - `ElementCallController` gains `setConnectionDetailsShown`, with a default that does nothing; `ElementCallSnapshot`
