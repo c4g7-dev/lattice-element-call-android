@@ -21,7 +21,7 @@
     <string name="element_call_screen_share_options_resolution_description">The screen is sent at its own resolution up to this size. Higher is sharper and uses more battery and data.</string>
     <string name="element_call_screen_share_options_frame_rate">Frame rate</string>
     <string name="element_call_screen_share_options_frame_rate_value">%1$d fps</string>
-    <string name="element_call_screen_share_options_frame_rate_description">30 is smoother for video and games, 15 is enough for documents.</string>
+    <string name="element_call_screen_share_options_frame_rate_description">60 is smoothest for video and games, 30 suits most screens, 15 is enough for documents.</string>
     <string name="element_call_screen_share_options_start">Start sharing</string>
     <string name="element_call_preferences_layout">Layout</string>
     <string name="element_call_preferences_layout_equal_grid">Equal grid</string>
@@ -86,4 +86,16 @@
     <string name="element_call_preferences_camera_720p">720p</string>
     <string name="element_call_preferences_camera_1080p">1080p</string>
     <string name="element_call_preferences_camera_description">1080p is sharper, and uses more data and battery: phones run warm at it. From the next call.</string>
+    <!-- Lattice: the share sheet's presets, the server's line, and the way back to the sheet once the button shares at once. -->
+    <string name="element_call_screen_share_options_preset">Optimise for</string>
+    <string name="element_call_screen_share_options_preset_text">Text / sharp</string>
+    <string name="element_call_screen_share_options_preset_text_description">Crisp text and interfaces at 30 fps, up to 1440p.</string>
+    <string name="element_call_screen_share_options_preset_motion">Motion / smooth</string>
+    <string name="element_call_screen_share_options_preset_motion_description">Video and games at 60 fps, with a higher bitrate, up to 1080p.</string>
+    <string name="element_call_screen_share_options_preset_low">Low bandwidth</string>
+    <string name="element_call_screen_share_options_preset_low_description">720p at 15 fps for a thin uplink.</string>
+    <string name="element_call_screen_share_options_preset_custom_description">Your own resolution and frame rate, chosen below.</string>
+    <!-- %1$s is a number of Mbit/s, "2.5". -->
+    <string name="element_call_screen_share_options_server_limit">Limited by the server to %1$s Mbps</string>
+    <string name="element_call_screen_share_options_settings">Screen share settings</string>
 </resources>

@@ -121,6 +121,13 @@ data class ElementCallScreenState(
     val isScreenSharing: Boolean,
     /** Off while our own media server reconnects, as a share could not start; stopping one never is (034 R15). */
     val isScreenShareStartEnabled: Boolean,
+    /**
+     * Lattice: a share has been started from the sheet before, so the share button starts the next one at once with what
+     * the sheet kept; a long press, or the More sheet's chevron, opens the sheet.
+     */
+    val sharesScreenAtOnce: Boolean,
+    /** Lattice: what the server's budget would hold the next share to, in bit/s, for the sheet's line; null where it would not. */
+    val screenShareServerLimitBps: Long?,
     /** Whether tiles are showing their debug readout, toggled from the Preferences sheet in developer mode. */
     val isTileStatsVisible: Boolean,
     /**

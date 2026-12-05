@@ -91,6 +91,12 @@ interface MatrixRtcMediaSession : AutoCloseable {
     fun serverLimitBps(kind: MatrixRtcStreamKind): Long? = null
 
     /**
+     * Lattice: what the server's budget would hold a screen share with [options] to, in bit/s, were it started now; null
+     * where it would not lower it. For the share sheet, before the share starts.
+     */
+    fun screenShareLimitBps(options: MatrixRtcScreenShareOptions): Long? = null
+
+    /**
      * Declare which tiles the UI currently composes - on screen or within reach of it.
      *
      * What the stats poll is bounded to, so a call of two hundred costs one round trip a second for

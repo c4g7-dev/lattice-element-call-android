@@ -57,6 +57,18 @@ class PublicationBudgetsTest {
     }
 
     @Test
+    fun `Lattice - the share sheet is told what a share would be held to, and nothing is kept for the card`() {
+        val budgets = PublicationBudgets()
+        assertThat(budgets.screenLimit(1920, 1080, 6_635_520)).isNull()
+        budgets.budget = MatrixRtcServerBudget(mbps = 20.0, viewers = 8)
+        assertThat(budgets.screenLimit(1920, 1080, 6_635_520)).isEqualTo(2_500_000)
+        assertThat(budgets.limitOf(MatrixRtcStreamKind.SCREEN_SHARE)).isNull()
+        // Not lowered: no line.
+        budgets.budget = MatrixRtcServerBudget(mbps = 300.0, viewers = 2)
+        assertThat(budgets.screenLimit(1920, 1080, 6_635_520)).isNull()
+    }
+
+    @Test
     fun `a budget never raises what would be sent, and then has no line`() {
         val budgets = PublicationBudgets().apply { budget = MatrixRtcServerBudget(mbps = 300.0, viewers = 2) }
         assertThat(budgets.cameraEncoding(1280, 720, MatrixRtcVideoCodec.AV1)).isNull()

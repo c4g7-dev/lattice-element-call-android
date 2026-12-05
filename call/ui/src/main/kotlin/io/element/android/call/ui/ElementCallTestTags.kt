@@ -10,6 +10,7 @@ package io.element.android.call.ui
 import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
+import io.element.android.call.api.rtc.MatrixRtcScreenSharePreset
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 
 /**
@@ -46,6 +47,15 @@ object ElementCallTestTags {
 
     /** Lattice: one choice of the camera's size in the Preferences sheet. */
     fun preferencesCameraResolution(resolution: MatrixRtcCameraResolution): String = "element_call_preferences_camera_${resolution.name.lowercase()}"
+
+    /** Lattice: one of the share sheet's presets. */
+    fun screenSharePreset(preset: MatrixRtcScreenSharePreset): String = "element_call_screen_share_preset_${preset.name.lowercase()}"
+
+    /** Lattice: the share sheet's line saying what the server's budget holds the share to. */
+    const val SCREEN_SHARE_SERVER_LIMIT = "element_call_screen_share_server_limit"
+
+    /** Lattice: the More sheet's way into the share sheet, beside the share row, once the row shares at once. */
+    const val SCREEN_SHARE_OPTIONS = "element_call_screen_share_options"
 
     /** The settings menu's Preferences item and the sheet it opens (feature-hq 037, 043), named as iOS names them. */
     const val PREFERENCES = "element_call_preferences"

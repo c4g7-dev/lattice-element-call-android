@@ -111,7 +111,7 @@ fun ElementCallOverlay(
                         onToggleDeafen = { controller.setDeafened(!current.isDeafened) },
                         // Kept while the bar leaves for the call screen, so its buttons do not vanish as it fades.
                         onToggleCamera = { minimized?.let { toggleCameraFromBar(controller, current, it.permissions) } },
-                        onToggleScreenShare = { minimized?.let { toggleScreenShareFromBar(controller, current, it.spotlightMemory) } },
+                        onToggleScreenShare = { minimized?.let { toggleScreenShareFromBar(controller, current, it) } },
                         onHangUp = controller::hangUp,
                         onClick = {
                             isOpeningFromBar = true
@@ -182,15 +182,19 @@ private fun toggleCameraFromBar(controller: ElementCallController, current: Elem
 }
 
 /**
- * Lattice: the bar's screen share stops a share at once. Starting one is chosen in the share sheet, so the call screen
- * opens with it.
+ * Lattice: the bar's screen share stops a share at once. Starting one goes to the system's dialog at once, with the kept
+ * choices, once a share was started from the share sheet, as the call screen's button does; before that the call screen
+ * opens at the sheet.
  */
-private fun toggleScreenShareFromBar(controller: ElementCallController, current: ElementCallSnapshot, spotlightMemory: CallSpotlightMemory) {
-    if (current.isScreenSharing) {
-        controller.setScreenShareEnabled(token = null)
-    } else if (current.canStartScreenShare) {
-        spotlightMemory.opensScreenShareSheet = true
-        controller.setMaximized(true)
+private fun toggleScreenShareFromBar(controller: ElementCallController, current: ElementCallSnapshot, minimized: MinimizedCallState) {
+    when {
+        current.isScreenSharing -> controller.setScreenShareEnabled(token = null)
+        !current.canStartScreenShare -> Unit
+        controller.preferences.value.hasChosenScreenShare -> minimized.permissions.requestScreenCapture()
+        else -> {
+            minimized.spotlightMemory.opensScreenShareSheet = true
+            controller.setMaximized(true)
+        }
     }
 }
 

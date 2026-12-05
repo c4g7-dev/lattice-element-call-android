@@ -33,10 +33,16 @@ data class MatrixRtcScreenShareOptions(
         audioBitrate = AUDIO_BITRATES.minByOrNull { kotlin.math.abs(it - audioBitrate) } ?: DEFAULT_AUDIO_BITRATE,
     )
 
+    /** Lattice: these options with [preset]'s resolution and frame rate; the audio stays as it is. */
+    fun withPreset(preset: MatrixRtcScreenSharePreset): MatrixRtcScreenShareOptions =
+        copy(maxEdge = preset.maxEdge, framesPerSecond = preset.framesPerSecond)
+
     companion object {
         /** What the share sheet offers, smallest first. */
         val MAX_EDGES: List<Int> = listOf(1280, 1920, 2560)
-        val FRAME_RATES: List<Int> = listOf(15, 30)
+
+        /** Lattice: 60 for video and games, as the desktop's Motion preset. */
+        val FRAME_RATES: List<Int> = listOf(15, 30, 60)
 
         /** Music at 128, 160 and 192 kbit/s; the microphone's speech encoding is 48. */
         val AUDIO_BITRATES: List<Int> = listOf(128_000, 160_000, 192_000)

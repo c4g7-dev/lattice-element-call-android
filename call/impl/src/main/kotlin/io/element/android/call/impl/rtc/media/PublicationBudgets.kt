@@ -55,6 +55,13 @@ internal class PublicationBudgets {
     /** What the budget held the publication of [kind] to, in bit/s; null where it did not lower it, or there is none. */
     fun limitOf(kind: MatrixRtcStreamKind): Long? = limits[kind]
 
+    /**
+     * Lattice: what the budget would hold a share of [width] by [height] at [chosen] bit/s to, were it started now; null where
+     * it would not lower it. Asked before a share, so nothing is kept.
+     */
+    fun screenLimit(width: Int, height: Int, chosen: Long): Long? =
+        ServerBudget.limit(chosen = chosen, width = width, height = height, budget = budget)
+
     /** The publication of [kind] is gone. */
     fun forget(kind: MatrixRtcStreamKind) {
         limits.remove(kind)

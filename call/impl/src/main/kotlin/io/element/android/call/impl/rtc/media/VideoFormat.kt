@@ -14,10 +14,17 @@ internal object VideoFormat {
      *
      * One layer carries the whole share, so this is the cap on everything it sends: about 8 Mbit/s for a phone's
      * own 1080 by 2400 and 10 at 1440p, where text stays sharp while scrolling. The encoder uses less on a still screen.
+     * Lattice: half as much again at 60 fps, up to 15 Mbit/s, as the desktop's Motion preset sends more for its frames.
      */
     fun screenBitrate(width: Int, height: Int, framesPerSecond: Int): Long {
-        val atFullRate = (width.toLong() * height * SCREEN_BITS_PER_PIXEL_TENTHS / 10).coerceIn(SCREEN_MIN_BITRATE, SCREEN_MAX_BITRATE)
-        return if (framesPerSecond >= SCREEN_FULL_FPS) atFullRate else atFullRate * SCREEN_LOW_FPS_SHARE_PERCENT / 100
+        val pixels = width.toLong() * height
+        val atFullRate = (pixels * SCREEN_BITS_PER_PIXEL_TENTHS / 10).coerceIn(SCREEN_MIN_BITRATE, SCREEN_MAX_BITRATE)
+        return when {
+            framesPerSecond >= SCREEN_MOTION_FPS ->
+                (pixels * SCREEN_BITS_PER_PIXEL_TENTHS * SCREEN_MOTION_SHARE_PERCENT / 1000).coerceIn(SCREEN_MIN_BITRATE, SCREEN_MOTION_MAX_BITRATE)
+            framesPerSecond >= SCREEN_FULL_FPS -> atFullRate
+            else -> atFullRate * SCREEN_LOW_FPS_SHARE_PERCENT / 100
+        }
     }
 
     /** Where everything is counted in frames, at the higher of the two rates a share can run at. */
@@ -26,4 +33,9 @@ internal object VideoFormat {
     private const val SCREEN_MIN_BITRATE = 2_500_000L
     private const val SCREEN_MAX_BITRATE = 10_000_000L
     private const val SCREEN_LOW_FPS_SHARE_PERCENT = 65L
+
+    /** Lattice: the Motion preset's rate, and what it is sent at above the full rate's bitrate. */
+    private const val SCREEN_MOTION_FPS = 60
+    private const val SCREEN_MOTION_SHARE_PERCENT = 150L
+    private const val SCREEN_MOTION_MAX_BITRATE = 15_000_000L
 }

@@ -348,6 +348,14 @@ internal class RustMatrixRtcMediaSession(
     override fun serverLimitBps(kind: MatrixRtcStreamKind): Long? =
         publicationBudgets.limitOf(kind)?.takeIf { if (kind == MatrixRtcStreamKind.CAMERA) _isCameraEnabled.value else isCapturingScreen }
 
+    override fun screenShareLimitBps(options: MatrixRtcScreenShareOptions): Long? {
+        val format = options.normalized()
+        // The size and the bitrate the share would start with, as setScreenShareEnabled works them out.
+        val (width, height) = screenCapture.captureSize(format.maxEdge)
+        if (width <= 0 || height <= 0) return null
+        return publicationBudgets.screenLimit(width, height, VideoFormat.screenBitrate(width, height, format.framesPerSecond))
+    }
+
     /** What the device plays, captured with the share and published beside it for as long as the share runs. */
     private var screenAudioCapture: ScreenAudioCapture? = null
     private var screenAudioTrack: FfiLocalTrack? = null

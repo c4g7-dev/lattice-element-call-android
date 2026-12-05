@@ -53,6 +53,7 @@ internal class StoredElementCallPreferences(
         playbackVolumes = store.playbackVolumes.mapValues { it.value.normalized() }.filterValues { !it.isDefault },
         aloneTimeout = hostAloneTimeout?.let { store.aloneTimeout ?: ElementCallAloneTimeout.of(it) },
         cameraResolution = store.cameraResolution,
+        hasChosenScreenShare = store.hasChosenScreenShare,
     )
 
     /** InterCom: nothing where the host has not turned the wait on. */
@@ -110,6 +111,12 @@ internal class StoredElementCallPreferences(
         Timber.i("ElementCall: screen shares $normalized from the next share")
         store.screenShare = normalized
         _value.update { it.copy(screenShare = normalized) }
+    }
+
+    /** Lattice: the share button starts at once from now on, or opens the sheet again. */
+    fun setScreenShareChosen(chosen: Boolean) {
+        store.hasChosenScreenShare = chosen
+        _value.update { it.copy(hasChosenScreenShare = chosen) }
     }
 
     /** Lattice: read at the next join, as the codec is. */

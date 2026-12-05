@@ -141,9 +141,13 @@ sealed interface ElementCallScreenEvent {
      * Start or stop sharing the screen.
      *
      * Starting opens the share sheet, whose [StartScreenShare] goes through the system's capture dialog: the grant
-     * is one-shot, so there is nothing to remember between shares but the sheet's choices.
+     * is one-shot, so there is nothing to remember between shares but the sheet's choices. Lattice: once the sheet's Start
+     * has been used, starting goes to the system's dialog at once, with the choices kept.
      */
     data object ToggleScreenShare : ElementCallScreenEvent
+
+    /** Lattice: the share sheet, from a long press on the share button or the More sheet's chevron, without starting. */
+    data object OpenScreenShareOptions : ElementCallScreenEvent
 
     data object ToggleAudioTestTone : ElementCallScreenEvent
 

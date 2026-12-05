@@ -245,6 +245,8 @@ fun rememberElementCallScreenState(
             is ElementCallScreenEvent.SetPlaybackVolume -> controller.setPlaybackVolume(event.source, event.volume)
             ElementCallScreenEvent.StartScreenShare -> {
                 settingsSheet = null
+                // Lattice: from now on the button shares at once with what the sheet kept.
+                if (!preferences.hasChosenScreenShare) controller.setScreenShareChosen(true)
                 // Always asks. Unlike the camera there is nothing to check first: the grant
                 // is spent when it is used, so every share starts at the system dialog.
                 navigator.requestScreenCapture()
@@ -323,11 +325,16 @@ fun rememberElementCallScreenState(
             is SmallCallEvent.MoveOwnTile -> spotlightMemory.ownTileCorner = event.corner
             ElementCallScreenEvent.ToggleScreenShare -> {
                 presentedSheet = null
-                if (current?.isScreenSharing == true) {
-                    controller.setScreenShareEnabled(token = null)
-                } else {
-                    settingsSheet = ElementCallSettingsSheet.SCREEN_SHARE
+                when {
+                    current?.isScreenSharing == true -> controller.setScreenShareEnabled(token = null)
+                    // Lattice: shared before, so straight to the system's dialog with the kept choices, as the desktop's button.
+                    preferences.hasChosenScreenShare -> navigator.requestScreenCapture()
+                    else -> settingsSheet = ElementCallSettingsSheet.SCREEN_SHARE
                 }
+            }
+            ElementCallScreenEvent.OpenScreenShareOptions -> {
+                presentedSheet = null
+                settingsSheet = ElementCallSettingsSheet.SCREEN_SHARE
             }
             ElementCallScreenEvent.ToggleMicrophoneMuted -> controller.setMicrophoneMuted(current?.isMicrophoneMuted != true)
             ElementCallScreenEvent.ToggleDeafened -> controller.setDeafened(current?.isDeafened != true)
@@ -511,6 +518,8 @@ private fun ElementCallSnapshot?.toState(
     isScreenShareAvailable = this?.isScreenShareAvailable == true,
     isScreenSharing = this?.isScreenSharing == true,
     isScreenShareStartEnabled = this?.canStartScreenShare ?: true,
+    sharesScreenAtOnce = preferences.hasChosenScreenShare,
+    screenShareServerLimitBps = this?.screenShareServerLimitBps,
     isTileStatsVisible = this?.isTileStatsVisible == true,
     videoFrames = videoFrames,
     roomName = this?.roomName,

@@ -162,6 +162,21 @@ class CallSettingsTest {
     }
 
     @Test
+    fun `Lattice - a share started from the sheet is kept, so the button shares at once from then on`() = runTest {
+        val store = FakeElementCallPreferencesStore()
+        val controller = createController(rtcClient = FakeMatrixRtcClient(), preferencesStore = store)
+        assertThat(controller.preferences.value.hasChosenScreenShare).isFalse()
+
+        controller.setScreenShareChosen(true)
+        runCurrent()
+        assertThat(store.hasChosenScreenShare).isTrue()
+        assertThat(controller.preferences.value.hasChosenScreenShare).isTrue()
+
+        val next = createController(rtcClient = FakeMatrixRtcClient(), preferencesStore = FakeElementCallPreferencesStore(hasChosenScreenShare = true))
+        assertThat(next.preferences.value.hasChosenScreenShare).isTrue()
+    }
+
+    @Test
     fun `a stored codec this device cannot encode joins as Auto and stays stored`() = runTest {
         val rtcClient = FakeMatrixRtcClient(videoCodecs = listOf(MatrixRtcVideoCodec.VP8))
         val store = FakeElementCallPreferencesStore(videoCodec = MatrixRtcVideoCodec.AV1)

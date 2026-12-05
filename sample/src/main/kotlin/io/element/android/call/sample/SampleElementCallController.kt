@@ -187,6 +187,10 @@ class SampleElementCallController(
         preferences.value = preferences.value.copy(cameraResolution = resolution)
     }
 
+    override fun setScreenShareChosen(chosen: Boolean) {
+        preferences.value = preferences.value.copy(hasChosenScreenShare = chosen)
+    }
+
     override fun setStageLayout(layout: ElementCallStageLayout) {
         preferences.value = preferences.value.copy(stageLayout = layout)
     }

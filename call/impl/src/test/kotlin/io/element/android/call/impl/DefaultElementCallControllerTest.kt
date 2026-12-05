@@ -52,6 +52,7 @@ import io.element.android.call.api.rtc.MatrixRtcRing
 import io.element.android.call.api.rtc.MatrixRtcRingPhase
 import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
+import io.element.android.call.api.rtc.MatrixRtcScreenSharePreset
 import io.element.android.call.api.rtc.MatrixRtcSendLayer
 import io.element.android.call.api.rtc.MatrixRtcSendStats
 import io.element.android.call.api.rtc.MatrixRtcServerBudget
@@ -2802,6 +2803,31 @@ class DefaultElementCallControllerTest {
         runCurrent()
         assertThat(controller.state.value?.connectionStats?.cameraServerLimitBps).isNull()
         assertThat(controller.state.value?.connectionStats?.screenShareServerLimitBps).isNull()
+    }
+
+    @Test
+    fun `Lattice - the share sheet is told what the server's budget will hold the next share to, as it and the options change`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(rtcClient = rtcClient, serverBudget = { 20.0 })
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        val call = rtcClient.lastCall!!
+        val session = call.lastMediaSession!!
+        assertThat(controller.state.value?.screenShareServerLimitBps).isNull()
+
+        // Held once there are enough people to send to, to what the options would send.
+        session.screenShareLimit = { options, budget -> if (budget != null && budget.viewers > 2) options.maxEdge * 1_000L else null }
+        call.memberCount.value = 9
+        runCurrent()
+        assertThat(controller.state.value?.screenShareServerLimitBps).isEqualTo(2_560_000)
+
+        controller.setScreenShareOptions(MatrixRtcScreenShareOptions.DEFAULT.withPreset(MatrixRtcScreenSharePreset.LOW_BANDWIDTH))
+        runCurrent()
+        assertThat(controller.state.value?.screenShareServerLimitBps).isEqualTo(1_280_000)
+
+        call.memberCount.value = 2
+        runCurrent()
+        assertThat(controller.state.value?.screenShareServerLimitBps).isNull()
     }
 
     private fun TestScope.createController(

@@ -654,6 +654,8 @@ internal class DefaultElementCallController(
 
     override fun setCameraResolution(resolution: MatrixRtcCameraResolution) = storedPreferences.setCameraResolution(resolution)
 
+    override fun setScreenShareChosen(chosen: Boolean) = storedPreferences.setScreenShareChosen(chosen)
+
     override fun setAloneTimeout(timeout: ElementCallAloneTimeout) = storedPreferences.setAloneTimeout(timeout)
 
     override fun setPlaybackVolume(source: MatrixRtcPlaybackSource, volume: MatrixRtcPlaybackVolume) {
@@ -959,13 +961,20 @@ internal class DefaultElementCallController(
 
         // Lattice: the server's budget follows the people in the call. The core sets a publication's encoding once, when it
         // publishes, so the camera the call joins with waits for the budget, briefly, to be published under it.
+        val budgetChanges = MutableStateFlow(0)
         serverBudget?.let { budget ->
             if (wantsCamera && _state.value?.isCameraPermissionGranted == true) {
                 budget.await(SERVER_BUDGET_WAIT)?.let { mbps ->
                     connected.setServerBudget(MatrixRtcServerBudget(mbps = mbps, viewers = CallServerBudget.viewersOf(joined.memberCount.value)))
                 }
             }
-            launch { budget.follow(joined.memberCount, connected) }
+            launch { budget.follow(joined.memberCount, connected) { budgetChanges.update { it + 1 } } }
+        }
+        // Lattice: what the share sheet says the server will hold the next share to, as the budget and the kept options change.
+        launch {
+            combine(budgetChanges, preferences.map { it.screenShare }.distinctUntilChanged()) { _, options -> connected.screenShareLimitBps(options) }
+                .distinctUntilChanged()
+                .collect { limit -> updateState { it.copy(screenShareServerLimitBps = limit) } }
         }
 
         // A video call starts with the camera on. The caller asked for video and the callee

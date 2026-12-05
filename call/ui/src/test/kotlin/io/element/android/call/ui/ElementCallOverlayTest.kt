@@ -268,6 +268,20 @@ class ElementCallOverlayTest : RobolectricTest() {
         assertThat(controller.screenShareTokens).containsExactly(null)
     }
 
+    /** Lattice: once a share was started from the sheet, the bar's share goes to the system's dialog without the call screen. */
+    @Test
+    fun `the bar's share asks for the screen at once once a share was chosen`() = runAndroidComposeUiTest<ComponentActivity> {
+        val controller = FakeElementCallController(initialState = aConnectedCall(isMaximized = false).copy(isScreenShareAvailable = true))
+        controller.setScreenShareChosen(true)
+        setOverlay(controller)
+
+        clickOnContentDescription(R.string.element_call_a11y_start_screen_share)
+
+        assertThat(controller.maximizedCalls).isEmpty()
+        waitForIdle()
+        assertThat(activity?.let { shadowOf(it).nextStartedActivityForResult }).isNotNull()
+    }
+
     /** A host screen's own back handler, as Element X's room screen has. */
     private class HostBack {
         var count = 0

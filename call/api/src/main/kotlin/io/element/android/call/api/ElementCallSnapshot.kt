@@ -196,6 +196,11 @@ data class ElementCallSnapshot(
     val membersMissingKeys: ImmutableSet<String> = persistentSetOf(),
     /** Lattice: how the connection is, for the signal bars, once something was measured; null before. */
     val connectionStats: ElementCallConnectionStats? = null,
+    /**
+     * Lattice: what the server's budget would hold the next screen share to, with the kept options, in bit/s, for the share
+     * sheet; null where it would not lower it, and before the call has media.
+     */
+    val screenShareServerLimitBps: Long? = null,
 ) {
     /**
      * Whether anybody in the call is sending a picture - a camera or a screen, ours or theirs.

@@ -79,6 +79,10 @@ internal class DefaultElementCallPreferencesStore(context: Context) : ElementCal
         get() = PlaybackVolumesCodec.decode(prefs.getStringSet(KEY_PLAYBACK_VOLUMES, null).orEmpty())
         set(value) = prefs.edit { putStringSet(KEY_PLAYBACK_VOLUMES, PlaybackVolumesCodec.encode(value)) }
 
+    override var hasChosenScreenShare: Boolean
+        get() = prefs.getBoolean(KEY_SCREEN_SHARE_CHOSEN, false)
+        set(value) = prefs.edit { putBoolean(KEY_SCREEN_SHARE_CHOSEN, value) }
+
     override var cameraResolution: MatrixRtcCameraResolution
         get() = prefs.getEnum(KEY_CAMERA_RESOLUTION, MatrixRtcCameraResolution.DEFAULT)
         set(value) = prefs.edit { putString(KEY_CAMERA_RESOLUTION, value.name) }
@@ -113,6 +117,7 @@ internal class DefaultElementCallPreferencesStore(context: Context) : ElementCal
         private const val KEY_STAGE_LAYOUT = "stage_layout"
         private const val KEY_ALONE_TIMEOUT = "alone_timeout"
         private const val KEY_CAMERA_RESOLUTION = "camera_resolution"
+        private const val KEY_SCREEN_SHARE_CHOSEN = "screen_share_chosen"
         private const val KEY_SCREEN_SHARE_AUDIO_BITRATE = "screen_share_audio_bitrate"
         private const val KEY_PLAYBACK_VOLUMES = "playback_volumes"
         private const val KEY_MICROPHONE_MUTED = "microphone_muted"

@@ -286,6 +286,46 @@ class ElementCallScreenStateTest {
         }
     }
 
+    /** Lattice: as the desktop's share button, once a share was started from the sheet the button shares at once. */
+    @Test
+    fun `once a share was started from its sheet, the button shares at once and the sheet is opened apart`() = runTest {
+        val controller = FakeElementCallController(initialState = aConnectedSnapshot().copy(isScreenShareAvailable = true))
+        var requestCount = 0
+
+        moleculeFlow(RecompositionMode.Immediate) {
+            rememberElementCallScreenState(controller, aNavigator(onRequestScreenCapture = { requestCount++ }))
+        }.test {
+            val initial = awaitItem()
+            assertThat(initial.sharesScreenAtOnce).isFalse()
+            initial.eventSink(ElementCallScreenEvent.ToggleScreenShare)
+            consumeItemsUntilPredicate { it.settingsSheet == ElementCallSettingsSheet.SCREEN_SHARE }.last()
+                .eventSink(ElementCallScreenEvent.StartScreenShare)
+            val chosen = consumeItemsUntilPredicate { it.settingsSheet == null && it.sharesScreenAtOnce }.last()
+            assertThat(requestCount).isEqualTo(1)
+            assertThat(controller.preferences.value.hasChosenScreenShare).isTrue()
+
+            chosen.eventSink(ElementCallScreenEvent.ToggleScreenShare)
+            assertThat(requestCount).isEqualTo(2)
+            chosen.eventSink(ElementCallScreenEvent.OpenScreenShareOptions)
+            consumeItemsUntilPredicate { it.settingsSheet == ElementCallSettingsSheet.SCREEN_SHARE }
+            assertThat(requestCount).isEqualTo(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** Lattice: the sheet's line says what the server's budget would hold the next share to. */
+    @Test
+    fun `the server's hold on the next share reaches the sheet`() = runTest {
+        val controller = FakeElementCallController(initialState = aConnectedSnapshot().copy(isScreenShareAvailable = true))
+
+        moleculeFlow(RecompositionMode.Immediate) { rememberElementCallScreenState(controller, aNavigator()) }.test {
+            assertThat(awaitItem().screenShareServerLimitBps).isNull()
+            controller.state.value = aConnectedSnapshot().copy(isScreenShareAvailable = true, screenShareServerLimitBps = 2_500_000)
+            consumeItemsUntilPredicate { it.screenShareServerLimitBps == 2_500_000L }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     /** Lattice: the minimised bar's share button opens the call screen at the share sheet, and the request is spent. */
     @Test
     fun `the bar's request opens the screen at the share sheet, once`() = runTest {

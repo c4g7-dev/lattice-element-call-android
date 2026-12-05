@@ -159,6 +159,9 @@ interface ElementCallController {
     /** Lattice: the size the camera is sent at, from the next join; a call in progress keeps its own. */
     fun setCameraResolution(resolution: MatrixRtcCameraResolution)
 
+    /** Lattice: whether the share button starts a share at once, with the kept options; set when the sheet's Start is used. */
+    fun setScreenShareChosen(chosen: Boolean)
+
     /** InterCom: how long a DM call waits alone from now on, a running wait included. Kept for the next calls. */
     fun setAloneTimeout(timeout: ElementCallAloneTimeout)
 

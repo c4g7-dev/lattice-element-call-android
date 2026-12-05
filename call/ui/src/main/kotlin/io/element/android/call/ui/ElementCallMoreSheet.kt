@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -88,6 +89,9 @@ internal fun ElementCallMoreSheetContent(state: ElementCallScreenState) {
                     isEnabled = state.isScreenSharing || state.isScreenShareStartEnabled,
                     testTag = ElementCallTestTags.SCREEN_SHARE,
                     onClick = { state.eventSink(ElementCallScreenEvent.ToggleScreenShare) },
+                    // Lattice: the row shares at once with the kept choices, so the sheet is beside it, as the desktop's chevron.
+                    onOpenShareOptions = { state.eventSink(ElementCallScreenEvent.OpenScreenShareOptions) }
+                        .takeIf { state.sharesScreenAtOnce && !state.isScreenSharing },
                 )
             }
         }
@@ -96,7 +100,15 @@ internal fun ElementCallMoreSheetContent(state: ElementCallScreenState) {
 
 /** Disabled in an outage rather than removed, and said so, as the bar's own controls are (034 R15). */
 @Composable
-private fun MoreSheetRow(icon: ImageVector, text: String, isEnabled: Boolean, testTag: String, onClick: () -> Unit) {
+private fun MoreSheetRow(
+    icon: ImageVector,
+    text: String,
+    isEnabled: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+    /** Lattice: the share sheet, from a button at the row's end; null for none. */
+    onOpenShareOptions: (() -> Unit)? = null,
+) {
     val unavailable = stringResource(R.string.element_call_a11y_unavailable)
     val alpha = if (isEnabled) 1f else DISABLED_ROW_ALPHA
     Row(
@@ -110,7 +122,25 @@ private fun MoreSheetRow(icon: ImageVector, text: String, isEnabled: Boolean, te
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = ElementCallTheme.colors.iconPrimary.copy(alpha = alpha))
-        Text(text = text, style = ElementCallTheme.typography.bodyMdRegular, color = ElementCallTheme.colors.textPrimary.copy(alpha = alpha))
+        Text(
+            text = text,
+            style = ElementCallTheme.typography.bodyMdRegular,
+            color = ElementCallTheme.colors.textPrimary.copy(alpha = alpha),
+            modifier = Modifier.weight(1f),
+        )
+        onOpenShareOptions?.let { ScreenShareOptionsButton(enabled = isEnabled, onClick = it) }
+    }
+}
+
+/** Lattice: the share sheet, from beside the share row. */
+@Composable
+private fun ScreenShareOptionsButton(enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.testTag(ElementCallTestTags.SCREEN_SHARE_OPTIONS)) {
+        Icon(
+            imageVector = ElementCallTheme.icons.settings,
+            contentDescription = stringResource(R.string.element_call_screen_share_options_settings),
+            tint = ElementCallTheme.colors.iconSecondary.copy(alpha = if (enabled) 1f else DISABLED_ROW_ALPHA),
+        )
     }
 }
 
@@ -121,6 +151,8 @@ internal class MoreSheetElementCallScreenStatePreviewParam : PreviewParameterPro
         anElementCallScreenState(participants = aSmallGroup(), isScreenShareAvailable = true),
         anElementCallScreenState(participants = aSmallGroup(), handRaisedIds = setOf(A_LOCAL_MEMBER_ID), isScreenShareAvailable = true, isScreenSharing = true),
         anElementCallScreenState(participants = aSmallGroup(), isRaiseHandEnabled = false, isReactionControlEnabled = false),
+        // Lattice: shared before, so the share row starts at once and its settings are beside it.
+        anElementCallScreenState(participants = aSmallGroup(), isScreenShareAvailable = true, sharesScreenAtOnce = true),
     )
 }
 

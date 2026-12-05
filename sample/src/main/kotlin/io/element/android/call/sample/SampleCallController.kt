@@ -159,6 +159,8 @@ class SampleCallController(private val context: Context, private val scope: Coro
 
     override fun setCameraResolution(resolution: MatrixRtcCameraResolution) = target.setCameraResolution(resolution)
 
+    override fun setScreenShareChosen(chosen: Boolean) = target.setScreenShareChosen(chosen)
+
     override fun setAloneTimeout(timeout: ElementCallAloneTimeout) = target.setAloneTimeout(timeout)
     override fun setPlaybackVolume(source: MatrixRtcPlaybackSource, volume: MatrixRtcPlaybackVolume) = target.setPlaybackVolume(source, volume)
     override val videoCodecs: List<MatrixRtcVideoCodec> get() = target.videoCodecs

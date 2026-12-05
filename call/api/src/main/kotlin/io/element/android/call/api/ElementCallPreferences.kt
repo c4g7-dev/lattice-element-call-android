@@ -44,6 +44,11 @@ data class ElementCallPreferences(
     val aloneTimeout: ElementCallAloneTimeout? = null,
     /** Lattice: the size the camera is sent at, from the next join: 720p, or 1080p at up to 6 Mbit/s. */
     val cameraResolution: MatrixRtcCameraResolution = MatrixRtcCameraResolution.DEFAULT,
+    /**
+     * Lattice: a share has been started from the share sheet on this device, so the share button starts the next one at
+     * once with what the sheet kept, as the desktop's does; a long press, or the chevron, opens the sheet.
+     */
+    val hasChosenScreenShare: Boolean = false,
 ) {
     companion object {
         /**
@@ -134,6 +139,11 @@ interface ElementCallPreferencesStore {
     /** Lattice: the size the camera is sent at. An implementation that keeps nothing sends 720p. */
     var cameraResolution: MatrixRtcCameraResolution
         get() = MatrixRtcCameraResolution.DEFAULT
+        set(value) = Unit
+
+    /** Lattice: whether a share has been started from the sheet. An implementation that keeps nothing opens the sheet each time. */
+    var hasChosenScreenShare: Boolean
+        get() = false
         set(value) = Unit
 }
 

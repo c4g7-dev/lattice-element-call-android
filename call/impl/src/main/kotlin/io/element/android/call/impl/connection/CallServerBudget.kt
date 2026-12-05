@@ -32,12 +32,15 @@ internal class CallServerBudget(private val reading: Deferred<Double?>) {
     suspend fun await(wait: Duration): Double? = withTimeoutOrNull(wait) { reading.await() }
 
     /** The budget and the viewers of [memberCount] (ourselves included) to [session], for as long as the caller lives. */
-    suspend fun follow(memberCount: Flow<Int>, session: MatrixRtcMediaSession) {
+    suspend fun follow(memberCount: Flow<Int>, session: MatrixRtcMediaSession, onApplied: () -> Unit = {}) {
         val mbps = reading.await() ?: return
         memberCount
             .map { viewersOf(it) }
             .distinctUntilChanged()
-            .collect { viewers -> session.setServerBudget(MatrixRtcServerBudget(mbps = mbps, viewers = viewers)) }
+            .collect { viewers ->
+                session.setServerBudget(MatrixRtcServerBudget(mbps = mbps, viewers = viewers))
+                onApplied()
+            }
     }
 
     fun cancel() = reading.cancel()

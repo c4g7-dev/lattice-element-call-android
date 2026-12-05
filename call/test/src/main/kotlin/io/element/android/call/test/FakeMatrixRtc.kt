@@ -321,6 +321,11 @@ class FakeMatrixRtcMediaSession(
 
     override fun serverLimitBps(kind: MatrixRtcStreamKind): Long? = serverLimits[kind]
 
+    /** Lattice: what [screenShareLimitBps] answers, from the options and the last budget given; nothing by default. */
+    var screenShareLimit: (options: MatrixRtcScreenShareOptions, budget: MatrixRtcServerBudget?) -> Long? = { _, _ -> null }
+
+    override fun screenShareLimitBps(options: MatrixRtcScreenShareOptions): Long? = screenShareLimit(options, serverBudgets.lastOrNull())
+
     /** Every set [setComposedTiles] was given, in order. */
     val composedTiles = mutableListOf<Set<MatrixRtcTileId>>()
 

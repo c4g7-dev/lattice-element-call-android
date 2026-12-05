@@ -32,4 +32,5 @@ class FakeElementCallPreferencesStore(
     override var voiceState: ElementCallVoiceSettings = ElementCallVoiceSettings(),
     override var aloneTimeout: ElementCallAloneTimeout? = null,
     override var cameraResolution: MatrixRtcCameraResolution = MatrixRtcCameraResolution.DEFAULT,
+    override var hasChosenScreenShare: Boolean = false,
 ) : ElementCallPreferencesStore

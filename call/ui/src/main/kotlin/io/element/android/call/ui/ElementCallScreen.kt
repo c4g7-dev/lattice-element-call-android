@@ -29,6 +29,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -87,6 +88,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -744,6 +746,13 @@ private fun CallControlsBar(
                 )
                 ElementCallBarAction.SCREEN_SHARE -> RoundCallButton(
                     onClick = { state.eventSink(ElementCallScreenEvent.ToggleScreenShare) },
+                    // Lattice: the tap shares at once once a share was chosen; a long press still opens the sheet.
+                    onLongClick = if (state.sharesScreenAtOnce && !state.isScreenSharing) {
+                        { state.eventSink(ElementCallScreenEvent.OpenScreenShareOptions) }
+                    } else {
+                        null
+                    },
+                    onLongClickLabel = stringResource(R.string.element_call_screen_share_options_settings),
                     icon = if (state.isScreenSharing) ElementCallTheme.icons.shareScreenActive else ElementCallTheme.icons.shareScreen,
                     contentDescription = stringResource(
                         if (state.isScreenSharing) R.string.element_call_a11y_stop_screen_share else R.string.element_call_a11y_start_screen_share
@@ -893,6 +902,9 @@ private fun RoundCallButton(
     tint: Color? = null,
     /** InterCom: the device behind the button cannot be used: its glyph is faint and carries a no-entry badge. */
     isUnavailable: Boolean = false,
+    /** Lattice: what a long press does, said to a screen reader as [onLongClickLabel]; null for a plain button. */
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val resolvedBackground = background
         // Darker than the pill it sits in, which is bgSubtleSecondary.
@@ -908,17 +920,14 @@ private fun RoundCallButton(
     // A dark button over a dark tile would be only its icon; the ring tells it apart from what it
     // floats over, as the design draws it. The light and the coloured ones stand out on their own.
     val hasRing = background == null && !(isActive && enabled)
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier
-            // Said rather than only drawn: a screen reader user needs to know why the tap does nothing (034 R15).
-            .semantics { if (!enabled) stateDescription = unavailable }
-            .size(BUTTON_SIZE)
-            .clip(CircleShape)
-            .background(resolvedBackground)
-            .then(if (hasRing) Modifier.border(1.dp, ElementCallTheme.colors.borderControl, CircleShape) else Modifier),
-    ) {
+    val shape = modifier
+        // Said rather than only drawn: a screen reader user needs to know why the tap does nothing (034 R15).
+        .semantics { if (!enabled) stateDescription = unavailable }
+        .size(BUTTON_SIZE)
+        .clip(CircleShape)
+        .background(resolvedBackground)
+        .then(if (hasRing) Modifier.border(1.dp, ElementCallTheme.colors.borderControl, CircleShape) else Modifier)
+    val glyph: @Composable () -> Unit = {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = icon,
@@ -926,6 +935,22 @@ private fun RoundCallButton(
                 tint = resolvedTint,
             )
             if (isUnavailable) UnavailableBadge(Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 5.dp))
+        }
+    }
+    if (onLongClick == null) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = shape, content = glyph)
+    } else {
+        Box(
+            modifier = shape.combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            glyph()
         }
     }
 }

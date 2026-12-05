@@ -10,6 +10,7 @@ package io.element.android.call.ui
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
@@ -19,7 +20,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
+import androidx.compose.ui.unit.dp
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
+import io.element.android.call.api.rtc.MatrixRtcScreenSharePreset
 import io.element.android.call.ui.preview.ElementCallPreview
 import io.element.android.call.ui.preview.PreviewsDayNight
 import io.element.android.call.ui.theme.ElementCallTheme
@@ -28,6 +31,8 @@ import kotlinx.collections.immutable.toImmutableList
 /**
  * What a share is asked before it starts: whether the phone's audio goes with it, and how sharp and how smooth the
  * picture is. The choices are kept for the next share; Start goes on to the system's capture dialog.
+ *
+ * Lattice: the desktop's presets come first, and the server's budget is said where it would hold the share lower.
  */
 @Composable
 internal fun ElementCallScreenShareSheet(state: ElementCallScreenState) {
@@ -50,6 +55,7 @@ internal fun ElementCallScreenShareContent(
         title = stringResource(R.string.element_call_screen_share_options_title),
         modifier = modifier,
     ) {
+        PresetChoices(options = options, onChange = change)
         ElementCallSettingsSection(title = null) {
             ElementCallSettingsToggle(
                 title = stringResource(R.string.element_call_screen_share_options_audio),
@@ -103,6 +109,16 @@ internal fun ElementCallScreenShareContent(
             testTag = ElementCallTestTags::screenShareFrameRate,
             onSelect = { change(options.copy(framesPerSecond = it)) },
         )
+        state.screenShareServerLimitBps?.let { limit ->
+            Text(
+                text = stringResource(R.string.element_call_screen_share_options_server_limit, serverLimitMbps(limit)),
+                style = ElementCallTheme.typography.bodyMdRegular,
+                color = ElementCallTheme.colors.textSecondary,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .testTag(ElementCallTestTags.SCREEN_SHARE_SERVER_LIMIT),
+            )
+        }
         Button(
             onClick = { state.eventSink(ElementCallScreenEvent.StartScreenShare) },
             enabled = state.isScreenShareStartEnabled,
@@ -117,6 +133,32 @@ internal fun ElementCallScreenShareContent(
             Text(text = stringResource(R.string.element_call_screen_share_options_start), style = ElementCallTheme.typography.bodyLgMedium)
         }
     }
+}
+
+/** Lattice: the desktop's three presets; none is ticked while the resolution and the frame rate were chosen apart. */
+@Composable
+private fun PresetChoices(options: MatrixRtcScreenShareOptions, onChange: (MatrixRtcScreenShareOptions) -> Unit) {
+    val selected = MatrixRtcScreenSharePreset.of(options)
+    val labels = mapOf(
+        MatrixRtcScreenSharePreset.TEXT to stringResource(R.string.element_call_screen_share_options_preset_text),
+        MatrixRtcScreenSharePreset.MOTION to stringResource(R.string.element_call_screen_share_options_preset_motion),
+        MatrixRtcScreenSharePreset.LOW_BANDWIDTH to stringResource(R.string.element_call_screen_share_options_preset_low),
+    )
+    val descriptions = mapOf(
+        MatrixRtcScreenSharePreset.TEXT to stringResource(R.string.element_call_screen_share_options_preset_text_description),
+        MatrixRtcScreenSharePreset.MOTION to stringResource(R.string.element_call_screen_share_options_preset_motion_description),
+        MatrixRtcScreenSharePreset.LOW_BANDWIDTH to stringResource(R.string.element_call_screen_share_options_preset_low_description),
+    )
+    val custom = stringResource(R.string.element_call_screen_share_options_preset_custom_description)
+    ElementCallSettingsChoices<MatrixRtcScreenSharePreset?>(
+        title = stringResource(R.string.element_call_screen_share_options_preset),
+        options = MatrixRtcScreenSharePreset.entries.toImmutableList(),
+        selected = selected,
+        label = { labels[it].orEmpty() },
+        description = selected?.let(descriptions::getValue) ?: custom,
+        testTag = { preset -> preset?.let(ElementCallTestTags::screenSharePreset).orEmpty() },
+        onSelect = { preset -> preset?.let { onChange(options.withPreset(it)) } },
+    )
 }
 
 private const val KILO = 1000
@@ -143,6 +185,17 @@ open class ScreenShareElementCallScreenStatePreviewParam : PreviewParameterProvi
             anElementCallScreenState(
                 isScreenShareAvailable = true,
                 screenShare = MatrixRtcScreenShareOptions(maxEdge = 1280, framesPerSecond = 15, sharesDeviceAudio = false),
+            ),
+            // Lattice: Motion, held lower by the server's budget.
+            anElementCallScreenState(
+                isScreenShareAvailable = true,
+                screenShare = MatrixRtcScreenShareOptions.DEFAULT.withPreset(MatrixRtcScreenSharePreset.MOTION),
+                screenShareServerLimitBps = 2_500_000,
+            ),
+            // Lattice: a resolution and a frame rate chosen apart, which no preset is.
+            anElementCallScreenState(
+                isScreenShareAvailable = true,
+                screenShare = MatrixRtcScreenShareOptions(maxEdge = 1920, framesPerSecond = 30, sharesDeviceAudio = true),
             ),
         )
 }
