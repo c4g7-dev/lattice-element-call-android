@@ -993,6 +993,39 @@ class ElementCallScreenStateTest {
         }
     }
 
+    /**
+     * Lattice, from a user report against the desktop: in a call of two where the other person shares their screen with
+     * their camera on, a tap on their camera makes it the large one and the share joins the strip, to be tapped back.
+     */
+    @Test
+    fun `Lattice - in a call of two, a tap on the sharer's camera enlarges it and the share can be tapped back`() = runTest {
+        val controller = FakeElementCallController(
+            initialState = aConnectedSnapshot(
+                participants = listOf(
+                    aCameraParticipant(A_LOCAL_MEMBER_ID, isLocal = true, isCameraMuted = false),
+                    aSharingParticipant(A_REMOTE_MEMBER_ID),
+                ),
+                isDm = true,
+            ),
+        )
+
+        moleculeFlow(RecompositionMode.Immediate) { rememberElementCallScreenState(controller, aNavigator()) }.test {
+            val initial = awaitItem()
+            assertThat(initial.spotlightTileId).isEqualTo("$A_REMOTE_MEMBER_ID#SCREEN_SHARE")
+
+            initial.eventSink(StageChromeEvent.TapTile(A_REMOTE_MEMBER_ID))
+            val camera = consumeItemsUntilPredicate { it.focusedTileId == A_REMOTE_MEMBER_ID }.last()
+            assertThat(camera.spotlightTileId).isEqualTo(A_REMOTE_MEMBER_ID)
+            assertThat(camera.gridTiles.map { it.tileId }).contains("$A_REMOTE_MEMBER_ID#SCREEN_SHARE")
+
+            camera.eventSink(StageChromeEvent.TapTile("$A_REMOTE_MEMBER_ID#SCREEN_SHARE"))
+            val share = consumeItemsUntilPredicate { it.focusedTileId == "$A_REMOTE_MEMBER_ID#SCREEN_SHARE" }.last()
+            assertThat(share.spotlightTileId).isEqualTo("$A_REMOTE_MEMBER_ID#SCREEN_SHARE")
+            assertThat(share.gridTiles.map { it.tileId }).contains(A_REMOTE_MEMBER_ID)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     /** Lattice: what is already large is not focused: a tap there, or on a call of two, is still the stage's tap. */
     @Test
     fun `Lattice - a tap on the spotlight, on the focused tile or in a call of two toggles the chrome and focuses nothing`() = runTest {
