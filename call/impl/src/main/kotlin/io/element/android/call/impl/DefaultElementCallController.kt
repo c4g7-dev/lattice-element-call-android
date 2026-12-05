@@ -550,6 +550,11 @@ internal class DefaultElementCallController(
 
     private val ownVoice = OwnVoice(storedPreferences)
 
+    /** Lattice: the running call's voice while there is one, as its buttons show it; the kept one otherwise. */
+    override val voiceSettings: StateFlow<ElementCallVoiceSettings> = combine(_state, ownVoice.settings) { snapshot, kept ->
+        if (snapshot == null) kept else kept.copy(isMicrophoneMuted = snapshot.isMicrophoneMuted, isDeafened = snapshot.isDeafened).normalized()
+    }.stateIn(scope, SharingStarted.Eagerly, ownVoice.settings.value)
+
     /** InterCom: the user's own change of microphone or deafen, shown, said with its cue, and carried to the call. */
     private suspend fun applyVoice(before: ElementCallVoiceSettings, after: ElementCallVoiceSettings) {
         // On the snapshot whether or not there is a call yet: before there is one this is the only place the intent

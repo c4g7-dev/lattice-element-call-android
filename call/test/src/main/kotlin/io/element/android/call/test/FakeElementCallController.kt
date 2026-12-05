@@ -13,6 +13,7 @@ import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.ElementCallWindowRect
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
@@ -120,6 +121,7 @@ class FakeElementCallController(
 
     override fun setMicrophoneMuted(muted: Boolean) {
         microphoneMutedCalls += muted
+        voiceSettings.value = voiceSettings.value.withMicrophoneMuted(muted)
     }
 
     /** Every value [setDeafened] was given, in order. */
@@ -127,7 +129,11 @@ class FakeElementCallController(
 
     override fun setDeafened(deafened: Boolean) {
         deafenedCalls += deafened
+        voiceSettings.value = voiceSettings.value.withDeafened(deafened)
     }
+
+    /** Lattice: as the real one keeps it, changed by [setMicrophoneMuted] and [setDeafened]; a test may set it. */
+    override val voiceSettings = MutableStateFlow(ElementCallVoiceSettings())
 
     override fun setCameraEnabled(enabled: Boolean) {
         cameraEnabledCalls += enabled

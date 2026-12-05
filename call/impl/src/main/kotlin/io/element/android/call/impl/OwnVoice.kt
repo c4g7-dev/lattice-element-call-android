@@ -9,6 +9,8 @@ package io.element.android.call.impl
 
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.ElementCallVoiceSettings
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -20,13 +22,21 @@ import kotlinx.coroutines.sync.withLock
 internal class OwnVoice(private val stored: StoredElementCallPreferences) {
     private var wasMutedBeforeDeafen = false
     private val mutex = Mutex()
+    private val kept = MutableStateFlow(stored.voiceState())
 
-    /** What a call starts with: the microphone and deafen as the last call left them. */
-    fun atStart(): ElementCallVoiceSettings = stored.voiceState().also { wasMutedBeforeDeafen = it.wasMutedBeforeDeafen }
+    /** Lattice: the voice as it is kept, which is what the next call joins with. */
+    val settings: StateFlow<ElementCallVoiceSettings> = kept
+
+    /** What a call starts with: the microphone and deafen as the last call left them, or as set since without one. */
+    fun atStart(): ElementCallVoiceSettings = stored.voiceState().also {
+        wasMutedBeforeDeafen = it.wasMutedBeforeDeafen
+        kept.value = it
+    }
 
     /**
-     * Applies [change] to the voice of the call [current] shows, keeps the result and hands both to [apply]. Nothing
-     * without a call, or when nothing changes.
+     * Applies [change] to the voice of the call [current] shows, keeps the result and hands both to [apply]. Without a
+     * call, Lattice, to the voice as it is kept, which the next call joins with, and nothing is applied. Nothing when
+     * nothing changes.
      */
     suspend fun change(
         current: () -> ElementCallSnapshot?,
@@ -34,16 +44,21 @@ internal class OwnVoice(private val stored: StoredElementCallPreferences) {
         apply: suspend (before: ElementCallVoiceSettings, after: ElementCallVoiceSettings) -> Unit,
     ) = mutex.withLock {
         // Read under the lock: the tap before this one has been applied by now.
-        val snapshot = current() ?: return@withLock
-        val before = ElementCallVoiceSettings(
-            isMicrophoneMuted = snapshot.isMicrophoneMuted,
-            isDeafened = snapshot.isDeafened,
-            wasMutedBeforeDeafen = wasMutedBeforeDeafen,
-        ).normalized()
+        val snapshot = current()
+        val before = if (snapshot == null) {
+            stored.voiceState()
+        } else {
+            ElementCallVoiceSettings(
+                isMicrophoneMuted = snapshot.isMicrophoneMuted,
+                isDeafened = snapshot.isDeafened,
+                wasMutedBeforeDeafen = wasMutedBeforeDeafen,
+            ).normalized()
+        }
         val after = change(before)
         if (after == before) return@withLock
         wasMutedBeforeDeafen = after.wasMutedBeforeDeafen
         stored.setVoiceState(after)
-        apply(before, after)
+        kept.value = after
+        if (snapshot != null) apply(before, after)
     }
 }

@@ -2512,6 +2512,48 @@ class DefaultElementCallControllerTest {
     }
 
     @Test
+    fun `Lattice - without a call, mute and deafen are kept and read, and the next call joins with them`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val platform = FakeElementCallPlatform()
+        val store = FakeElementCallPreferencesStore(voiceState = ElementCallVoiceSettings(isMicrophoneMuted = true))
+        val controller = createController(rtcClient = rtcClient, platform = platform, preferencesStore = store, startsCall = false)
+        assertThat(controller.voiceSettings.value).isEqualTo(ElementCallVoiceSettings(isMicrophoneMuted = true))
+
+        controller.setDeafened(true)
+        runCurrent()
+        val deafened = ElementCallVoiceSettings(isMicrophoneMuted = true, isDeafened = true, wasMutedBeforeDeafen = true)
+        assertThat(controller.voiceSettings.value).isEqualTo(deafened)
+        assertThat(store.voiceState).isEqualTo(deafened)
+        assertThat(controller.state.value).isNull()
+        // No call, so no cue and nothing applied.
+        assertThat(platform.soundEffectRenderers).isEmpty()
+        assertThat(rtcClient.lastCall).isNull()
+
+        controller.startCall(ElementCallData(roomId = A_ROOM_ID, isAudioCall = true, isStartingCall = true))
+        runCurrent()
+        assertThat(controller.state.value?.isDeafened).isTrue()
+        assertThat(controller.state.value?.isMicrophoneMuted).isTrue()
+
+        // In the call, the same state as its buttons; undeafening returns to the muted microphone it was deafened from.
+        controller.setDeafened(false)
+        runCurrent()
+        assertThat(controller.voiceSettings.value).isEqualTo(ElementCallVoiceSettings(isMicrophoneMuted = true))
+        assertThat(controller.state.value?.isMicrophoneMuted).isTrue()
+    }
+
+    @Test
+    fun `Lattice - unmuting without a call while deafened undeafens, as the call's button does`() = runTest {
+        val store = FakeElementCallPreferencesStore(voiceState = ElementCallVoiceSettings(isMicrophoneMuted = true, isDeafened = true))
+        val controller = createController(preferencesStore = store, startsCall = false)
+
+        controller.setMicrophoneMuted(false)
+        runCurrent()
+
+        assertThat(controller.voiceSettings.value).isEqualTo(ElementCallVoiceSettings())
+        assertThat(store.voiceState).isEqualTo(ElementCallVoiceSettings())
+    }
+
+    @Test
     fun `a mute made while the call connects is kept, and makes no sound`() = runTest {
         val rtcClient = FakeMatrixRtcClient()
         val platform = FakeElementCallPlatform()
@@ -2783,6 +2825,7 @@ class DefaultElementCallControllerTest {
         preferencesStore: FakeElementCallPreferencesStore = FakeElementCallPreferencesStore(membershipFormat = membershipFormat),
         pinger: CallServerPinger = CallServerPinger.NONE,
         serverBudget: ElementCallServerBudget? = null,
+        startsCall: Boolean = true,
     ): DefaultElementCallController {
         val controller = DefaultElementCallController(
             scope = backgroundScope,
@@ -2804,7 +2847,7 @@ class DefaultElementCallControllerTest {
             analytics = NoOpElementCallAnalytics,
             pinger = pinger,
         )
-        controller.startCall(ElementCallData(roomId = A_ROOM_ID, isAudioCall = isAudioCall, isStartingCall = isStartingCall))
+        if (startsCall) controller.startCall(ElementCallData(roomId = A_ROOM_ID, isAudioCall = isAudioCall, isStartingCall = isStartingCall))
         runCurrent()
         return controller
     }

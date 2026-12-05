@@ -86,16 +86,23 @@ interface ElementCallController {
 
     /**
      * InterCom: the state is kept from call to call, and the next call joins with it. Unmuting while deafened also
-     * undeafens: somebody who talks wants to hear the answer.
+     * undeafens: somebody who talks wants to hear the answer. Lattice: without a call it changes what the next call
+     * joins with, as the desktop's user panel does; see [voiceSettings].
      */
     fun setMicrophoneMuted(muted: Boolean)
 
     /**
      * InterCom: deafened, nothing of the call is played on this device (voices and the audio of shared screens) and
      * the microphone is muted; undeafening brings the sound back and puts the microphone back to what it was before.
-     * Kept from call to call like the microphone's state. See [ElementCallSnapshot.isDeafened].
+     * Kept from call to call like the microphone's state, and changed without a call too. See [ElementCallSnapshot.isDeafened].
      */
     fun setDeafened(deafened: Boolean)
+
+    /**
+     * Lattice: the user's own microphone and deafen, with or without a call: the running call's while there is one,
+     * and what the next call joins with otherwise. Kept across calls and restarts, so readable with no call running.
+     */
+    val voiceSettings: StateFlow<ElementCallVoiceSettings>
 
     fun setCameraEnabled(enabled: Boolean)
 

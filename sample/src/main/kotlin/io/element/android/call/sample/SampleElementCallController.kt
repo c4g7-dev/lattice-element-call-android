@@ -16,6 +16,7 @@ import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallRoomMember
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.ElementCallWindowRect
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
@@ -63,6 +64,11 @@ class SampleElementCallController(
 ) : ElementCallController {
     private val _state = MutableStateFlow<ElementCallSnapshot?>(null)
     override val state: StateFlow<ElementCallSnapshot?> = _state.asStateFlow()
+
+    /** Lattice: the fixture's call as its buttons show it; unmuted and hearing without one. */
+    override val voiceSettings: StateFlow<ElementCallVoiceSettings> = _state
+        .map { ElementCallVoiceSettings(isMicrophoneMuted = it?.isMicrophoneMuted == true, isDeafened = it?.isDeafened == true) }
+        .stateIn(scope, SharingStarted.Eagerly, ElementCallVoiceSettings())
 
     // The same rule as the real controller, so picture-in-picture behaves the same way from the sample.
     override val shouldEnterPictureInPicture: StateFlow<Boolean> = _state

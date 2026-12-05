@@ -14,6 +14,7 @@ import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.ElementCallWindowRect
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
@@ -145,6 +146,8 @@ class SampleCallController(private val context: Context, private val scope: Coro
     override val isDeveloperModeEnabled: Boolean get() = target.isDeveloperModeEnabled
     override val preferences: StateFlow<ElementCallPreferences> =
         current.flatMapLatest { it.preferences }.stateIn(scope, SharingStarted.Eagerly, ElementCallPreferences.DEFAULT)
+    override val voiceSettings: StateFlow<ElementCallVoiceSettings> =
+        current.flatMapLatest { it.voiceSettings }.stateIn(scope, SharingStarted.Eagerly, ElementCallVoiceSettings())
     override val reactions: Flow<MatrixRtcReaction> = current.flatMapLatest { it.reactions }
     override fun setShowsReactions(shows: Boolean) = target.setShowsReactions(shows)
     override fun setPlaysReactionSounds(plays: Boolean) = target.setPlaysReactionSounds(plays)
