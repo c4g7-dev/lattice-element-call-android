@@ -24,7 +24,7 @@ _Nothing yet._
 - `ElementCallScreenState` gains `connectionStats`, `signalLevel` and `focusedTileId`; `ElementCallScreenEvent` gains
   `ExitFocus`, and a tap on a tile is now the stage's `TapTile(tileId)` (focusing it from three tiles on). Back leaves
   fullscreen, then a focus, before it minimises the call.
-- `ElementCallMinimizedBar` gains `onToggleDeafened`, null by default (no button, as before); `ElementCallOverlay`
+- `ElementCallMinimizedBar` gains `onToggleDeafen`, null by default (no button, as before); `ElementCallOverlay`
   passes it, so the minimized call's bar has deafen beside the microphone.
 
 ## 0.1.2-intercom.8 - 2026-11-28

@@ -100,7 +100,7 @@ fun ElementCallOverlay(
                     ElementCallMinimizedBar(
                         call = current,
                         onToggleMicrophone = { controller.setMicrophoneMuted(!current.isMicrophoneMuted) },
-                        onToggleDeafened = { controller.setDeafened(!current.isDeafened) },
+                        onToggleDeafen = { controller.setDeafened(!current.isDeafened) },
                         onHangUp = controller::hangUp,
                         onClick = {
                             isOpeningFromBar = true

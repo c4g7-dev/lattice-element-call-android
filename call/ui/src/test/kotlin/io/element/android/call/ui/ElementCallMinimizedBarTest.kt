@@ -83,7 +83,7 @@ class ElementCallMinimizedBarTest : RobolectricTest() {
                 onToggleMicrophone = {},
                 onHangUp = {},
                 onClick = {},
-                onToggleDeafened = if (deafenGiven) ({ deafens += !call.isDeafened }) else null,
+                onToggleDeafen = { deafens += !call.isDeafened }.takeIf { deafenGiven },
             )
         }
         onNodeWithTag(ElementCallTestTags.MINIMIZED_DEAFEN).assertDoesNotExist()

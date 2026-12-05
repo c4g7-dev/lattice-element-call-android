@@ -26,10 +26,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,7 +51,7 @@ import io.element.android.call.ui.theme.ElementCallTheme
  *
  * Always dark, matching the call screen it minimizes from, regardless of the app's theme.
  *
- * @param onToggleDeafened Lattice: deafen beside the microphone, as the desktop's user panel has them while in a call; null
+ * Lattice: `onToggleDeafen` puts deafen beside the microphone, as the desktop's user panel has them while in a call; null
  * leaves the button out.
  */
 @Composable
@@ -61,7 +61,7 @@ fun ElementCallMinimizedBar(
     onHangUp: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onToggleDeafened: (() -> Unit)? = null,
+    onToggleDeafen: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -91,8 +91,8 @@ fun ElementCallMinimizedBar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            if (onToggleDeafened != null) {
-                DeafenButton(isDeafened = call.isDeafened, onClick = onToggleDeafened)
+            if (onToggleDeafen != null) {
+                DeafenButton(isDeafened = call.isDeafened, onClick = onToggleDeafen)
             }
 
             Column(
@@ -240,6 +240,6 @@ internal fun ElementCallMinimizedBarPreview(@PreviewParameter(ElementCallSnapsho
         onToggleMicrophone = {},
         onHangUp = {},
         onClick = {},
-        onToggleDeafened = {},
+        onToggleDeafen = {},
     )
 }
