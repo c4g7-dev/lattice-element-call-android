@@ -9,7 +9,7 @@
 ## InterCom changes
 
 Branch `intercom`, based on the upstream tag `v0.1.2`; versions are `<upstream version>-intercom.<n>`. The artifacts
-are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.10`
+are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.11`
 into `~/.m2`, where the InterCom fork of Element X Android resolves them.
 
 The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.5`
@@ -90,6 +90,22 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   raised, the frame rate left alone. The connection card says so, "Screen share limited by the server to 2.5 Mbit/s".
   The core sets a track's encoding only when it publishes it, so the viewers of that moment count: a share started
   again, or the camera turned on, follows those who came or left since.
+- **The camera and the share on the minimised bar.** Beside mute and deafen, the bar has the camera, in its four
+  states, and the screen share: a share stops at once, and one is started as from the call screen's button.
+- **Mute and deafen without a call.** `ElementCallController.voiceSettings` is the microphone and deafen as the running
+  call has them, or as the next call will join with them; `setMicrophoneMuted` and `setDeafened` change the kept state
+  when there is no call, as the desktop's user panel does.
+- **The camera at 720p or 1080p.** Chosen in Preferences and kept (`ElementCallPreferences.cameraResolution`), read at
+  the next join: 1080 on the short edge at up to 6 Mbit/s, as the desktop sends its camera, where the camera reaches
+  it, held to the server's budget like any other. 720p stays the default on a phone, which runs warm at 1080p.
+- **The share sheet's presets, the server's line, and sharing at once.** "Optimise for" Text / sharp (up to 1440p at
+  30 fps), Motion / smooth (1080p at 60 fps, half as much bitrate again, up to 15 Mbit/s) or Low bandwidth (720p at
+  15 fps), as the desktop's dialog has them, with the resolution and the frame rate still chosen one by one. The sheet
+  says "Limited by the server to 2.5 Mbps" where the server's budget would hold the share lower
+  (`ElementCallSnapshot.screenShareServerLimitBps`). Once a share has been started from the sheet
+  (`ElementCallPreferences.hasChosenScreenShare`), the share button, the More sheet's row and the minimised bar's
+  button go to the system's capture dialog at once with the kept choices; a long press on the button, or the settings
+  button beside the More sheet's row, opens the sheet. The system's dialog is asked every time, as before.
 
 ### The core
 

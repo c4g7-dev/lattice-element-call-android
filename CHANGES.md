@@ -14,6 +14,20 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 _Nothing yet._
 
+## 0.1.2-intercom.11 - 2026-12-06
+
+- `ElementCallController` gains `voiceSettings`, `setCameraResolution` and `setScreenShareChosen`, with no defaults:
+  a host that implements the controller adds them. `setMicrophoneMuted` and `setDeafened` now keep their change
+  without a call, for the next one.
+- A refused microphone no longer ends the call with `ElementCallFailure.MicrophoneRefused`: the call joins to listen
+  (`ElementCallSnapshot.isMicrophonePermissionRefused`, `hasMicrophone`). `ElementCallNavigator` gains
+  `requestMicrophonePermission`, with no default. The foreground service runs as `mediaPlayback` without the
+  microphone, which the library now declares with `FOREGROUND_SERVICE_MEDIA_PLAYBACK`; a host that declares the
+  service itself, for `mediaProjection`, adds `mediaPlayback` to its types.
+- `MatrixRtcCall.connectMedia` gains `cameraResolution` and `MatrixRtcMediaSession` gains `screenShareLimitBps`, with
+  defaults. `MatrixRtcScreenShareOptions.FRAME_RATES` gains 60, and `MatrixRtcScreenSharePreset` is new.
+- `ElementCallPreferencesStore` gains `cameraResolution` and `hasChosenScreenShare`, with defaults that keep nothing.
+
 ## 0.1.2-intercom.10 - 2026-12-05
 
 - `ElementCallOptions` gains `serverBudget` (`ElementCallServerBudget`: the homeserver's budget for calls in Mbit/s, or
