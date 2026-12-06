@@ -67,6 +67,9 @@ internal interface ElementCallPlatform {
     /** InterCom: whether the device has a camera at all. */
     fun hasCamera(): Boolean
 
+    /** Lattice: whether the device has a microphone at all. */
+    fun hasMicrophone(): Boolean
+
     /** A renderer for one call's sound effects, released when it ends. */
     fun createCallSoundEffectRenderer(volume: Float): CallSoundEffectRenderer
 
@@ -97,6 +100,8 @@ internal class DefaultElementCallPlatform(
     }
 
     override fun hasCamera(): Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+
+    override fun hasMicrophone(): Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
 
     override fun createCallSoundEffectRenderer(volume: Float): CallSoundEffectRenderer = DefaultCallSoundEffectRenderer(context, volume)
 

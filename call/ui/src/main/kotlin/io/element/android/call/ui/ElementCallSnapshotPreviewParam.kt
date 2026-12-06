@@ -47,6 +47,8 @@ open class ElementCallSnapshotPreviewParam : PreviewParameterProvider<ElementCal
                 isScreenShareAvailable = true,
                 isCameraPermissionRefused = true,
             ),
+            // Lattice: the microphone refused, so the call listens and the bar's microphone is blocked.
+            aCallSnapshot(connection = ElementCallConnection.Connected, connectedAtElapsedMs = 0L).copy(isMicrophonePermissionRefused = true),
         )
 }
 

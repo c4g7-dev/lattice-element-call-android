@@ -389,6 +389,20 @@ open class ElementCallScreenStatePreviewParam : PreviewParameterProvider<Element
                 isMicrophoneMuted = true,
                 isDeafened = true,
             ),
+            // Lattice: the microphone refused, so the call listens and its button is blocked.
+            anElementCallScreenState(
+                connection = ElementCallConnection.Connected,
+                memberCount = 2,
+                participants = listOf(aLocalParticipant(isMuted = true), aRemoteParticipant()),
+                microphoneState = ElementCallMicrophoneState.BLOCKED,
+            ),
+            // Lattice: no microphone on the device.
+            anElementCallScreenState(
+                connection = ElementCallConnection.Connected,
+                memberCount = 2,
+                participants = listOf(aLocalParticipant(isMuted = true), aRemoteParticipant()),
+                microphoneState = ElementCallMicrophoneState.NO_DEVICE,
+            ),
         )
 }
 
@@ -403,6 +417,7 @@ fun anElementCallScreenState(
     activeSpeakerIds: Set<String> = emptySet(),
     handRaisedIds: Set<String> = emptySet(),
     isMicrophoneMuted: Boolean = false,
+    microphoneState: ElementCallMicrophoneState = if (isMicrophoneMuted) ElementCallMicrophoneState.MUTED else ElementCallMicrophoneState.ON,
     isDeafened: Boolean = false,
     isAudioTestToneEnabled: Boolean = false,
     audioDevices: List<CallAudioDevice> = listOf(AN_EARPIECE, A_SPEAKER),
@@ -469,6 +484,7 @@ fun anElementCallScreenState(
     receiveStats = receiveStats.toImmutableMap(),
     frameEncryption = frameEncryption.toImmutableMap(),
     isMicrophoneMuted = isMicrophoneMuted,
+    microphoneState = microphoneState,
     isDeafened = isDeafened,
     isAudioTestToneEnabled = isAudioTestToneEnabled,
     audioDevices = audioDevices.toImmutableList(),

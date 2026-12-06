@@ -102,5 +102,6 @@ class RingingScreenStateTest {
 
         override fun openAppSettings() = Unit
         override fun requestScreenCapture() = Unit
+        override fun requestMicrophonePermission() = Unit
     }
 }

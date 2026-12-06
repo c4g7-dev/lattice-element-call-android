@@ -1119,6 +1119,59 @@ class ElementCallScreenStateTest {
         aCameraParticipant(A_REMOTE_MEMBER_ID, isLocal = false, isCameraMuted = false),
     )
 
+    /** Lattice: a call that joined without its microphone: the button asks again when blocked, and does nothing without one. */
+    @Test
+    fun `a blocked microphone's tap asks again, one that is not there does nothing, and the self view reads both as silent`() = runTest {
+        val me = listOf(aCameraParticipant(A_LOCAL_MEMBER_ID, isLocal = true, isCameraMuted = false))
+        val controller = FakeElementCallController(
+            initialState = aConnectedSnapshot(participants = me).copy(isMicrophonePermissionGranted = false, isMicrophonePermissionRefused = true),
+        )
+        var requests = 0
+
+        moleculeFlow(RecompositionMode.Immediate) {
+            rememberElementCallScreenState(controller, aNavigator(onRequestMicrophonePermission = { requests++ }))
+        }.test {
+            val blocked = awaitItem()
+            assertThat(blocked.microphoneState).isEqualTo(ElementCallMicrophoneState.BLOCKED)
+            assertThat(blocked.tiles.single { it.isLocal }.isMuted).isTrue()
+            blocked.eventSink(ElementCallScreenEvent.ToggleMicrophoneMuted)
+            assertThat(requests).isEqualTo(1)
+            assertThat(controller.microphoneMutedCalls).isEmpty()
+
+            controller.state.value = aConnectedSnapshot(participants = me).copy(hasMicrophone = false)
+            val missing = consumeItemsUntilPredicate { it.microphoneState == ElementCallMicrophoneState.NO_DEVICE }.last()
+            assertThat(missing.tiles.single { it.isLocal }.isMuted).isTrue()
+            missing.eventSink(ElementCallScreenEvent.ToggleMicrophoneMuted)
+            assertThat(requests).isEqualTo(1)
+            assertThat(controller.microphoneMutedCalls).isEmpty()
+
+            // Allowed again: a tap mutes, as before.
+            controller.state.value = aConnectedSnapshot(participants = me).copy(isMicrophonePermissionGranted = true)
+            val on = consumeItemsUntilPredicate { it.microphoneState == ElementCallMicrophoneState.ON }.last()
+            assertThat(on.tiles.single { it.isLocal }.isMuted).isFalse()
+            on.eventSink(ElementCallScreenEvent.ToggleMicrophoneMuted)
+            assertThat(controller.microphoneMutedCalls).containsExactly(true)
+            assertThat(requests).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the microphone's four states`() {
+        fun of(hasMicrophone: Boolean = true, refused: Boolean = false, granted: Boolean = false, muted: Boolean = false) =
+            ElementCallMicrophoneState.of(hasMicrophone = hasMicrophone, isPermissionRefused = refused, isPermissionGranted = granted, isMuted = muted)
+        // Before the answer the button is the intent the call will join with.
+        assertThat(of()).isEqualTo(ElementCallMicrophoneState.ON)
+        assertThat(of(muted = true)).isEqualTo(ElementCallMicrophoneState.MUTED)
+        assertThat(of(granted = true, muted = true)).isEqualTo(ElementCallMicrophoneState.MUTED)
+        assertThat(of(refused = true, muted = true)).isEqualTo(ElementCallMicrophoneState.BLOCKED)
+        assertThat(of(refused = true, granted = true)).isEqualTo(ElementCallMicrophoneState.ON)
+        assertThat(of(hasMicrophone = false, granted = true)).isEqualTo(ElementCallMicrophoneState.NO_DEVICE)
+        assertThat(ElementCallMicrophoneState.entries.filter { it.isUnavailable })
+            .containsExactly(ElementCallMicrophoneState.BLOCKED, ElementCallMicrophoneState.NO_DEVICE)
+        assertThat(ElementCallMicrophoneState.entries.filterNot { it.isSilent }).containsExactly(ElementCallMicrophoneState.ON)
+    }
+
     /** Lattice: the camera's size, 720p until chosen, as the Preferences sheet shows it. */
     @Test
     fun `the camera's size reaches the controller and is shown as kept`() = runTest {
@@ -1316,11 +1369,13 @@ class ElementCallScreenStateTest {
         onRequestCameraPermission: () -> Unit = {},
         onRequestScreenCapture: () -> Unit = {},
         onOpenAppSettings: () -> Unit = {},
+        onRequestMicrophonePermission: () -> Unit = {},
     ) = object : ElementCallNavigator {
         override fun close() = onClose()
         override fun minimize() = onMinimize()
         override fun requestCameraPermission() = onRequestCameraPermission()
         override fun requestScreenCapture() = onRequestScreenCapture()
         override fun openAppSettings() = onOpenAppSettings()
+        override fun requestMicrophonePermission() = onRequestMicrophonePermission()
     }
 }

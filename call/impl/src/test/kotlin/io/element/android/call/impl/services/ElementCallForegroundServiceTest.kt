@@ -7,6 +7,8 @@
 
 package io.element.android.call.impl.services
 
+import android.content.pm.ServiceInfo
+import android.os.Build
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.element.android.call.api.ElementCallConnection
@@ -18,6 +20,24 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class ElementCallForegroundServiceTest {
+    @Test
+    fun `Lattice - without the microphone the service is media playback, and takes the microphone once allowed`() {
+        val android14 = Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        fun types(microphone: Boolean, camera: Boolean = false, projecting: Boolean = false, sdkInt: Int = android14) =
+            ElementCallForegroundService.serviceTypes(isMicrophoneGranted = microphone, isCameraGranted = camera, isProjecting = projecting, sdkInt = sdkInt)
+
+        assertThat(types(microphone = false)).isEqualTo(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        assertThat(types(microphone = true)).isEqualTo(ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        val microphone = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        val camera = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        val projection = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        val playback = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        assertThat(types(microphone = false, camera = true, projecting = true)).isEqualTo(camera or projection or playback)
+        assertThat(types(microphone = true, camera = true, projecting = true)).isEqualTo(microphone or camera or projection)
+        // Before Android 10 there are neither projection nor playback types to claim.
+        assertThat(types(microphone = false, projecting = true, sdkInt = Build.VERSION_CODES.P)).isEqualTo(0)
+    }
+
     @Test
     fun `muting and unmuting re-post the notification`() = runTest {
         val state = MutableStateFlow<ElementCallSnapshot?>(aCall())

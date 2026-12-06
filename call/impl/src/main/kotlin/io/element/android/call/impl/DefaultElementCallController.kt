@@ -99,6 +99,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
@@ -109,6 +110,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -407,6 +409,7 @@ internal class DefaultElementCallController(
                     isCameraEnabled = !callData.isAudioCall,
                     isCameraSwitchAvailable = platform.isCameraSwitchAvailable(),
                     hasCamera = platform.hasCamera(),
+                    hasMicrophone = platform.hasMicrophone(),
                 )
                 joinsWithCamera = !callData.isAudioCall
                 isCameraChosenByUser = false
@@ -434,8 +437,9 @@ internal class DefaultElementCallController(
     private suspend fun callKindFor(callData: ElementCallData): MatrixRtcCallKind {
         // Defaults to a group call rather than a ring if the room cannot be read in time: an unwanted
         // ring wakes people up, a missing one only makes the call quieter than it should have been.
+        // Lattice: firstOrNull, as a provider that knows nothing at all (NoOpElementCallRoomContextProvider) sends nothing.
         val isDm = withTimeoutOrNull(ROOM_CONTEXT_TIMEOUT_MS) {
-            roomContextProvider.roomContext(callData.roomId).first()
+            roomContextProvider.roomContext(callData.roomId).firstOrNull()
         }?.isDm == true
         val intent = if (callData.isAudioCall) MatrixRtcCallIntent.AUDIO else MatrixRtcCallIntent.VIDEO
         // InterCom: with a time to wait alone, the core leaves the end of a DM call the other person left to us.
@@ -472,38 +476,72 @@ internal class DefaultElementCallController(
     }
 
     /**
-     * Answer the microphone permission request. Denial fails the call with [ElementCallFailure.MicrophoneRefused]
-     * before anything reaches the room (042 R1, R5): it is audio first, and `AudioRecord` would fail anyway.
+     * Answer the microphone permission request.
+     *
+     * Lattice: a denial no longer fails the call (042 R5 upstream). The call joins without the microphone, to listen, as the
+     * desktop does, and the button is drawn as blocked; a grant later in the call publishes the microphone then.
      */
     override fun setMicrophonePermissionGranted(granted: Boolean) {
         scope.launch {
             mutex.withLock {
                 val current = _state.value ?: return@withLock
                 if (!granted) {
-                    Timber.i("ElementCall: microphone permission denied")
-                    updateState { it.copy(connection = ElementCallConnection.Failed(ElementCallFailure.MicrophoneRefused)) }
-                    reporter?.permissionRefused()
+                    // Asked again from the blocked button and refused again: the call is already joining without it.
+                    if (current.isMicrophonePermissionRefused || current.isMicrophonePermissionGranted) return@withLock
+                    Timber.i("ElementCall: microphone permission denied, joining to listen")
+                    updateState { it.copy(isMicrophonePermissionRefused = true) }
+                    join(current)
                     return@withLock
                 }
                 // The host re-reports a permission it already has whenever it is recreated, so this
                 // has to be idempotent or a configuration change would join the call a second time.
                 if (current.isMicrophonePermissionGranted) return@withLock
-                updateState { it.copy(isMicrophonePermissionGranted = true) }
-                // The screen asks for the camera next on a call that asked for video, unless it has it already.
-                isUpFrontCameraAnswerPending = !current.callData.isAudioCall && !current.isCameraPermissionGranted
-
-                // Both must be in place before capture starts: the service so the microphone survives
-                // backgrounding, the audio focus so other apps duck.
-                platform.startForegroundService()
-                audioFocus.requestAudioFocus {}
-
-                // Read under the lock: endCall clears the field, and the launched body may run after it has.
-                val attempt = checkNotNull(reporter)
-                callJob = scope.launch {
-                    // From the start, not the join: a join made during an outage is when the user first needs it (034 C4).
-                    launch { followInterruptions() }
-                    runCall(current.callData, attempt)
+                updateState { it.copy(isMicrophonePermissionGranted = true, isMicrophonePermissionRefused = false) }
+                if (callJob != null) {
+                    // Lattice: allowed during a call that joined without it. The service takes the microphone's type, and the
+                    // microphone is published on the media as soon as there is some; runCall does it where there is none yet.
+                    Timber.i("ElementCall: microphone allowed during the call")
+                    platform.startForegroundService(isProjecting = current.isScreenSharing)
+                    call?.let { publishMicrophoneOnce(it) }
+                    return@withLock
                 }
+                join(current)
+            }
+        }
+    }
+
+    /** The join, once the microphone has been answered either way. Under [mutex]. */
+    private fun join(current: ElementCallSnapshot) {
+        // The screen asks for the camera next on a call that asked for video, unless it has it already.
+        isUpFrontCameraAnswerPending = !current.callData.isAudioCall && !current.isCameraPermissionGranted
+
+        // Both must be in place before capture starts: the service so the microphone survives
+        // backgrounding, the audio focus so other apps duck. Lattice: without the microphone the service still keeps
+        // the call, under another type (ElementCallForegroundService).
+        platform.startForegroundService()
+        audioFocus.requestAudioFocus {}
+
+        // Read under the lock: endCall clears the field, and the launched body may run after it has.
+        val attempt = checkNotNull(reporter)
+        callJob = scope.launch {
+            // From the start, not the join: a join made during an outage is when the user first needs it (034 C4).
+            launch { followInterruptions() }
+            runCall(current.callData, attempt)
+        }
+    }
+
+    /**
+     * Lattice: the microphone is published once per call, by the join or by a grant that comes during it, whichever is
+     * first; the other finds it done.
+     */
+    private val isMicrophonePublishing = AtomicBoolean(false)
+
+    private fun publishMicrophoneOnce(session: MatrixRtcMediaSession) {
+        if (_state.value?.hasMicrophone == false || !isMicrophonePublishing.compareAndSet(false, true)) return
+        scope.launch {
+            session.publishMicrophone(muted = _state.value?.isMicrophoneMuted == true).onFailure {
+                Timber.w(it, "ElementCall: could not publish the microphone allowed during the call")
+                isMicrophonePublishing.set(false)
             }
         }
     }
@@ -936,7 +974,17 @@ internal class DefaultElementCallController(
         // the permission was asked for, and a tap there while the call connects has nowhere to go but
         // the snapshot - see setMicrophoneMuted - so this is where that intent is spent, on a track
         // the core publishes already muted.
-        connected.publishMicrophone(muted = _state.value?.isMicrophoneMuted == true).onFailure {
+        //
+        // Lattice: only with the permission and a microphone. Without them the call listens, holding the mute it would
+        // have joined with for a grant later in the call, and a grant that came first has published it already.
+        val canSpeak = _state.value?.let { it.isMicrophonePermissionGranted && it.hasMicrophone } == true
+        val publishesMicrophone = canSpeak && isMicrophonePublishing.compareAndSet(false, true)
+        if (!canSpeak) {
+            Timber.i("ElementCall: joined without a microphone, to listen")
+            connected.setMicrophoneMuted(_state.value?.isMicrophoneMuted == true)
+        }
+        val published = if (publishesMicrophone) connected.publishMicrophone(muted = _state.value?.isMicrophoneMuted == true) else Result.success(Unit)
+        published.onFailure {
             // The core may be ending the call under us: once it gives our own media server up, a
             // publish fails at once, while the end and its reason come a moment later (034 R26). That
             // reason is the one to show, and the status observer shows it, so wait for it briefly.
@@ -1257,6 +1305,7 @@ internal class DefaultElementCallController(
             reporter = null
             callJob?.cancel()
             callJob = null
+            isMicrophonePublishing.set(false)
             roomJob?.cancel()
             roomJob = null
             serverBudget?.cancel()

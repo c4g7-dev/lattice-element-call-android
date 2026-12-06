@@ -56,6 +56,38 @@ enum class ElementCallCameraState {
     }
 }
 
+/**
+ * Lattice: the microphone as its buttons show it, in the camera's four states. On and muted are the user's; blocked and no
+ * device are why it cannot be heard, drawn as the microphone with the no-entry badge, as the desktop draws them. The call
+ * runs in all four.
+ */
+enum class ElementCallMicrophoneState {
+    ON,
+    MUTED,
+
+    /** The permission was refused: a tap asks again where Android still asks, and leads to the settings where it does not. */
+    BLOCKED,
+
+    /** The device has no microphone: the button says so and does nothing. */
+    NO_DEVICE,
+    ;
+
+    /** Whether the microphone is not heard, muted or not there to be. */
+    val isSilent: Boolean get() = this != ON
+
+    /** Whether it cannot be used, which the badge shows. */
+    val isUnavailable: Boolean get() = this == BLOCKED || this == NO_DEVICE
+
+    companion object {
+        fun of(hasMicrophone: Boolean, isPermissionRefused: Boolean, isPermissionGranted: Boolean, isMuted: Boolean) = when {
+            !hasMicrophone -> NO_DEVICE
+            isPermissionRefused && !isPermissionGranted -> BLOCKED
+            isMuted -> MUTED
+            else -> ON
+        }
+    }
+}
+
 data class ElementCallScreenState(
     val connection: ElementCallConnection,
     /** A voice call rather than a video one, as the user asked for it: the icon beside "Calling…" (030 R14). */
@@ -85,6 +117,8 @@ data class ElementCallScreenState(
      */
     val frameEncryption: ImmutableMap<String, MatrixRtcFrameEncryptionState>,
     val isMicrophoneMuted: Boolean,
+    /** Lattice: what the microphone button shows and does, see [ElementCallMicrophoneState]. */
+    val microphoneState: ElementCallMicrophoneState,
     /** InterCom: deafened, nothing of the call is played and the microphone is muted. */
     val isDeafened: Boolean,
     /** Whether we are publishing a test tone instead of the microphone. */

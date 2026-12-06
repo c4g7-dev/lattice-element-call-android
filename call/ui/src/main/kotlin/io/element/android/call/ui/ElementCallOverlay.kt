@@ -107,7 +107,7 @@ fun ElementCallOverlay(
                 ) {
                     ElementCallMinimizedBar(
                         call = current,
-                        onToggleMicrophone = { controller.setMicrophoneMuted(!current.isMicrophoneMuted) },
+                        onToggleMicrophone = { minimized?.let { toggleMicrophoneFromBar(controller, current, it.permissions) } },
                         onToggleDeafen = { controller.setDeafened(!current.isDeafened) },
                         // Kept while the bar leaves for the call screen, so its buttons do not vanish as it fades.
                         onToggleCamera = { minimized?.let { toggleCameraFromBar(controller, current, it.permissions) } },
@@ -133,6 +133,16 @@ fun ElementCallOverlay(
         LaunchedEffect(controller, current == null) {
             if (current == null) forgetCallSpotlightMemory(controller)
         }
+    }
+    if (minimized != null && minimized.permissions.isMicrophoneRefusedDialogVisible) {
+        val context = LocalContext.current
+        MicrophoneRefusedDialog(
+            onOpenSettings = {
+                minimized.permissions.dismissMicrophoneRefusedDialog()
+                context.openAppSettings()
+            },
+            onDismiss = minimized.permissions.dismissMicrophoneRefusedDialog,
+        )
     }
     if (minimized != null && minimized.permissions.isCameraRefusedDialogVisible) {
         val context = LocalContext.current
@@ -168,6 +178,15 @@ private fun rememberMinimizedCall(controller: ElementCallController, current: El
     UnmountedStageWindow(controller = controller, current = current, spotlightMemory = spotlightMemory, isStageMounted = false)
     val permissions = rememberCallPermissions(controller = controller, current = current)
     return MinimizedCallState(permissions = permissions, spotlightMemory = spotlightMemory)
+}
+
+/** Lattice: the bar's microphone does what the call screen's does: mutes, asks again when blocked, and nothing without one. */
+private fun toggleMicrophoneFromBar(controller: ElementCallController, current: ElementCallSnapshot, permissions: CallPermissions) {
+    when (current.microphoneState()) {
+        ElementCallMicrophoneState.NO_DEVICE -> Unit
+        ElementCallMicrophoneState.BLOCKED -> permissions.requestMicrophone()
+        else -> controller.setMicrophoneMuted(!current.isMicrophoneMuted)
+    }
 }
 
 /** Lattice: the bar's camera does what the call screen's does: on and off once allowed, and asks first when it is not. */

@@ -56,5 +56,6 @@ class SettingsSheetRestorationTest : RobolectricTest() {
         override fun requestCameraPermission() = Unit
         override fun requestScreenCapture() = Unit
         override fun openAppSettings() = Unit
+        override fun requestMicrophonePermission() = Unit
     }
 }

@@ -152,7 +152,7 @@ class DefaultElementCallControllerTest {
     }
 
     @Test
-    fun `denying the microphone fails the call before anything reaches the room or the ring`() = runTest {
+    fun `Lattice - denying the microphone joins the call to listen, and a grant during it publishes the microphone once`() = runTest {
         val rtcClient = FakeMatrixRtcClient()
         val platform = FakeElementCallPlatform()
         var audioFocusRequests = 0
@@ -160,7 +160,6 @@ class DefaultElementCallControllerTest {
             rtcClient = rtcClient,
             platform = platform,
             audioFocus = FakeAudioFocus(requestAudioFocusResult = { audioFocusRequests++ }, releaseAudioFocusResult = {}),
-            roomIsDm = true,
         )
         assertThat(controller.state.value?.connection).isEqualTo(ElementCallConnection.RequestingPermission)
         assertThat(rtcClient.roomCount).isEqualTo(0)
@@ -168,10 +167,67 @@ class DefaultElementCallControllerTest {
         controller.setMicrophonePermissionGranted(false)
         runCurrent()
 
-        assertThat(controller.state.value?.connection).isEqualTo(ElementCallConnection.Failed(ElementCallFailure.MicrophoneRefused))
-        assertThat(rtcClient.roomCount).isEqualTo(0)
-        assertThat(platform.startForegroundServiceCount).isEqualTo(0)
-        assertThat(audioFocusRequests).isEqualTo(0)
+        assertThat(controller.state.value?.connection).isEqualTo(ElementCallConnection.Connected)
+        assertThat(controller.state.value?.isMicrophonePermissionRefused).isTrue()
+        assertThat(rtcClient.roomCount).isEqualTo(1)
+        val session = rtcClient.lastCall?.lastMediaSession!!
+        assertThat(session.publishMicrophoneCalls).isEmpty()
+        // The service keeps a call that listens, under the type it can have (ElementCallForegroundService.serviceTypes).
+        assertThat(platform.startForegroundServiceCount).isEqualTo(1)
+        assertThat(audioFocusRequests).isEqualTo(1)
+
+        // Refused again from the blocked button: nothing more.
+        controller.setMicrophonePermissionGranted(false)
+        runCurrent()
+        assertThat(rtcClient.roomCount).isEqualTo(1)
+        assertThat(platform.startForegroundServiceCount).isEqualTo(1)
+
+        // Muted while blocked, then allowed: published once, muted, and the service takes the microphone's type.
+        controller.setMicrophoneMuted(true)
+        runCurrent()
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        assertThat(session.publishMicrophoneCalls).containsExactly(true)
+        assertThat(platform.startForegroundServiceCount).isEqualTo(2)
+        assertThat(controller.state.value?.isMicrophonePermissionRefused).isFalse()
+        assertThat(controller.state.value?.isMicrophonePermissionGranted).isTrue()
+        assertThat(rtcClient.roomCount).isEqualTo(1)
+
+        // Re-reported by a recreated screen: nothing more.
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        assertThat(session.publishMicrophoneCalls).hasSize(1)
+        assertThat(controller.state.value?.connection).isEqualTo(ElementCallConnection.Connected)
+    }
+
+    @Test
+    fun `Lattice - a microphone allowed while the call that joined without it is still joining is published by the join, once`() = runTest {
+        val joinGate = CompletableDeferred<Unit>()
+        val rtcClient = FakeMatrixRtcClient(joinGate = joinGate)
+        val controller = createController(rtcClient = rtcClient)
+
+        controller.setMicrophonePermissionGranted(false)
+        runCurrent()
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        joinGate.complete(Unit)
+        runCurrent()
+
+        assertThat(rtcClient.lastCall?.lastMediaSession?.publishMicrophoneCalls).containsExactly(false)
+        assertThat(rtcClient.roomCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `Lattice - a device without a microphone joins to listen and publishes none`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(rtcClient = rtcClient, platform = FakeElementCallPlatform(hasMicrophone = false))
+        assertThat(controller.state.value?.hasMicrophone).isFalse()
+
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+
+        assertThat(controller.state.value?.connection).isEqualTo(ElementCallConnection.Connected)
+        assertThat(rtcClient.lastCall?.lastMediaSession?.publishMicrophoneCalls).isEmpty()
     }
 
     @Test

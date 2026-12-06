@@ -83,20 +83,7 @@ fun ElementCallMinimizedBar(
             // Lattice: 8dp rather than 12dp, so five buttons leave the room's name room on the narrowest phone.
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CircularCallButton(
-                onClick = onToggleMicrophone,
-                background = ElementCallTheme.colors.controlActiveBackground,
-                contentDescription = stringResource(
-                    if (call.isMicrophoneMuted) R.string.element_call_a11y_unmute_microphone else R.string.element_call_a11y_mute_microphone
-                ),
-            ) {
-                Icon(
-                    imageVector = if (call.isMicrophoneMuted) ElementCallTheme.icons.microphoneOff else ElementCallTheme.icons.microphoneOn,
-                    contentDescription = null,
-                    tint = ElementCallTheme.colors.controlActiveContent,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+            MicrophoneButton(call = call, onClick = onToggleMicrophone)
             if (onToggleDeafen != null) {
                 DeafenButton(isDeafened = call.isDeafened, onClick = onToggleDeafen)
             }
@@ -190,6 +177,32 @@ private fun DeafenButton(isDeafened: Boolean, onClick: () -> Unit) {
             tint = ElementCallTheme.colors.controlActiveContent,
             modifier = Modifier.size(20.dp),
         )
+    }
+}
+
+/** Lattice: the microphone in the call screen's four states, with the camera's badge where it cannot be heard. */
+@Composable
+private fun MicrophoneButton(call: ElementCallSnapshot, onClick: () -> Unit) {
+    val microphoneState = call.microphoneState()
+    CircularCallButton(
+        onClick = onClick,
+        background = ElementCallTheme.colors.controlActiveBackground,
+        contentDescription = stringResource(microphoneState.contentDescription()),
+        modifier = Modifier.testTag(ElementCallTestTags.MINIMIZED_MICROPHONE),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (microphoneState == ElementCallMicrophoneState.MUTED) {
+                    ElementCallTheme.icons.microphoneOff
+                } else {
+                    ElementCallTheme.icons.microphoneOn
+                },
+                contentDescription = null,
+                tint = ElementCallTheme.colors.controlActiveContent.copy(alpha = if (microphoneState.isUnavailable) UNAVAILABLE_ALPHA else 1f),
+                modifier = Modifier.size(20.dp),
+            )
+            if (microphoneState.isUnavailable) UnavailableBadge(Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 5.dp))
+        }
     }
 }
 

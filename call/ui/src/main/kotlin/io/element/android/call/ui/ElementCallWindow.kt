@@ -208,6 +208,8 @@ private fun CallScreenWindow(
             override fun openAppSettings() = onOpenAppSettings()
 
             override fun requestScreenCapture() = permissions.requestScreenCapture()
+
+            override fun requestMicrophonePermission() = permissions.requestMicrophone()
         }
     }
 
@@ -245,6 +247,15 @@ private fun CallScreenWindow(
             onDismiss = permissions.dismissCameraRefusedDialog,
         )
     }
+    if (permissions.isMicrophoneRefusedDialogVisible) {
+        MicrophoneRefusedDialog(
+            onOpenSettings = {
+                permissions.dismissMicrophoneRefusedDialog()
+                onOpenAppSettings()
+            },
+            onDismiss = permissions.dismissMicrophoneRefusedDialog,
+        )
+    }
 }
 
 internal class CallPermissions(
@@ -253,8 +264,14 @@ internal class CallPermissions(
     /** A camera tap the system refused without asking: explained, since nothing else would show (042 R11). */
     isCameraRefusedDialogVisible: State<Boolean>,
     val dismissCameraRefusedDialog: () -> Unit,
+    /** Lattice: the blocked microphone's tap, which asks again. */
+    val requestMicrophone: () -> Unit = {},
+    /** Lattice: a microphone tap the system refused without asking, explained as the camera's is. */
+    isMicrophoneRefusedDialogVisible: State<Boolean> = mutableStateOf(false),
+    val dismissMicrophoneRefusedDialog: () -> Unit = {},
 ) {
     val isCameraRefusedDialogVisible by isCameraRefusedDialogVisible
+    val isMicrophoneRefusedDialogVisible by isMicrophoneRefusedDialogVisible
 }
 
 /** Whether a refusal came from the system without its dialog: the "denied, don't ask again" state (042 R11). */
@@ -288,6 +305,15 @@ internal fun rememberCallPermissions(controller: ElementCallController, current:
             isCameraRefusedDialogVisible.value = true
         }
     }
+    // Lattice: the blocked microphone's tap, as the camera's: asked again, and explained where the system no longer asks.
+    val isMicrophoneRefusedDialogVisible = rememberSaveable { mutableStateOf(false) }
+    var microphoneRationaleBefore by remember { mutableStateOf(false) }
+    val microphoneTapLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        controller.setMicrophonePermissionGranted(granted)
+        if (isRefusedWithoutAsking(granted, microphoneRationaleBefore, activity.shouldShowRationale(Manifest.permission.RECORD_AUDIO))) {
+            isMicrophoneRefusedDialogVisible.value = true
+        }
+    }
     // Not a permission request: the screen-capture dialog returns an Intent that *is* the grant,
     // single-use, so there is nothing to remember and nothing to check before asking. A refusal
     // comes back as a non-OK result code and simply means no share.
@@ -313,9 +339,11 @@ internal fun rememberCallPermissions(controller: ElementCallController, current:
 
     // A video call needs the camera from the moment it connects, so it is asked for up front, after
     // the microphone so the user answers one dialog at a time. A denial is final: the keys do not
-    // change, so this does not ask again for the rest of the call.
-    LaunchedEffect(current.callData.isAudioCall, current.isMicrophonePermissionGranted) {
-        if (current.callData.isAudioCall || !current.isMicrophonePermissionGranted) return@LaunchedEffect
+    // change, so this does not ask again for the rest of the call. Lattice: after the microphone's
+    // answer, whichever it was, since a refused microphone joins too.
+    val isMicrophoneAnswered = current.isMicrophonePermissionGranted || current.isMicrophonePermissionRefused
+    LaunchedEffect(current.callData.isAudioCall, isMicrophoneAnswered) {
+        if (current.callData.isAudioCall || !isMicrophoneAnswered) return@LaunchedEffect
         if (current.isCameraPermissionGranted) return@LaunchedEffect
         if (context.isGranted(Manifest.permission.CAMERA)) {
             controller.setCameraPermissionGranted(true)
@@ -327,6 +355,11 @@ internal fun rememberCallPermissions(controller: ElementCallController, current:
     // InterCom: back from the system settings, a camera that was refused may be allowed now: the button says so at once.
     LifecycleResumeEffect(current.isCameraPermissionRefused) {
         if (current.isCameraPermissionRefused && context.isGranted(Manifest.permission.CAMERA)) controller.refreshCameraPermission(true)
+        onPauseOrDispose { }
+    }
+    // Lattice: and the microphone, which is then published.
+    LifecycleResumeEffect(current.isMicrophonePermissionRefused) {
+        if (current.isMicrophonePermissionRefused && context.isGranted(Manifest.permission.RECORD_AUDIO)) controller.setMicrophonePermissionGranted(true)
         onPauseOrDispose { }
     }
 
@@ -350,12 +383,24 @@ internal fun rememberCallPermissions(controller: ElementCallController, current:
             },
             isCameraRefusedDialogVisible = isCameraRefusedDialogVisible,
             dismissCameraRefusedDialog = { isCameraRefusedDialogVisible.value = false },
+            requestMicrophone = {
+                if (context.isGranted(Manifest.permission.RECORD_AUDIO)) {
+                    controller.setMicrophonePermissionGranted(true)
+                } else {
+                    microphoneRationaleBefore = activity.shouldShowRationale(Manifest.permission.RECORD_AUDIO)
+                    microphoneTapLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            isMicrophoneRefusedDialogVisible = isMicrophoneRefusedDialogVisible,
+            dismissMicrophoneRefusedDialog = { isMicrophoneRefusedDialogVisible.value = false },
         )
     }
 }
 
-private fun Activity?.shouldShowCameraRationale() =
-    this != null && ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.CAMERA)
+private fun Activity?.shouldShowCameraRationale() = shouldShowRationale(Manifest.permission.CAMERA)
+
+private fun Activity?.shouldShowRationale(permission: String) =
+    this != null && ActivityCompat.shouldShowRequestPermissionRationale(this, permission)
 
 private fun Context.isGranted(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 

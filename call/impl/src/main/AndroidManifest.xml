@@ -21,6 +21,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- Lattice: a call whose microphone was refused is kept as media playback while it listens. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The proximity wake lock that blanks the screen at the ear on the earpiece. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -29,7 +31,8 @@
         <!--
           ~ Both types declared, but the service only ever starts with the ones whose permission has
           ~ actually been granted - startForeground throws otherwise, and the camera is asked for
-          ~ lazily, mid-call. See ElementCallForegroundService.
+          ~ lazily, mid-call. See ElementCallForegroundService. Lattice: `mediaPlayback` for a call
+          ~ whose microphone was refused, which still runs, to listen.
           ~
           ~ Screen sharing needs the `mediaProjection` type too. It is Play-reviewed and a library
           ~ manifest merges into every host, so the host declares it, with its permission, when it turns
@@ -39,7 +42,7 @@
         <service
             android:name=".services.ElementCallForegroundService"
             android:exported="false"
-            android:foregroundServiceType="microphone|camera"
+            android:foregroundServiceType="microphone|camera|mediaPlayback"
             tools:node="merge" />
 
         <!--

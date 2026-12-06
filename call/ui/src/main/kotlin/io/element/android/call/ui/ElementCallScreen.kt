@@ -714,15 +714,7 @@ private fun CallControlsBar(
         horizontalArrangement = Arrangement.spacedBy(BUTTON_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundCallButton(
-            onClick = { state.eventSink(ElementCallScreenEvent.ToggleMicrophoneMuted) },
-            icon = if (state.isMicrophoneMuted) ElementCallTheme.icons.microphoneOff else ElementCallTheme.icons.microphoneOn,
-            contentDescription = stringResource(
-                if (state.isMicrophoneMuted) R.string.element_call_a11y_unmute_microphone else R.string.element_call_a11y_mute_microphone
-            ),
-            isActive = state.isMicrophoneMuted,
-            modifier = Modifier.testTag(ElementCallTestTags.MICROPHONE),
-        )
+        MicrophoneButton(state)
         DeafenButton(state)
         CameraButton(state)
         AudioDeviceButton(state)
@@ -774,6 +766,31 @@ private fun CallControlsBar(
             tint = ElementCallTheme.colors.onOverlay,
         )
     }
+}
+
+/**
+ * Lattice: the microphone in one of four states, as the camera: on and muted as upstream draws them; blocked and no device
+ * are the microphone with the no-entry badge. A blocked microphone's tap asks again; one that is not there does nothing.
+ */
+@Composable
+private fun MicrophoneButton(state: ElementCallScreenState) {
+    val microphoneState = state.microphoneState
+    RoundCallButton(
+        onClick = { state.eventSink(ElementCallScreenEvent.ToggleMicrophoneMuted) },
+        icon = if (microphoneState == ElementCallMicrophoneState.MUTED) ElementCallTheme.icons.microphoneOff else ElementCallTheme.icons.microphoneOn,
+        contentDescription = stringResource(microphoneState.contentDescription()),
+        isActive = microphoneState == ElementCallMicrophoneState.MUTED,
+        isUnavailable = microphoneState.isUnavailable,
+        modifier = Modifier.testTag(ElementCallTestTags.MICROPHONE),
+    )
+}
+
+/** Lattice: what a tap on the microphone does, or why it does nothing. */
+internal fun ElementCallMicrophoneState.contentDescription(): Int = when (this) {
+    ElementCallMicrophoneState.ON -> R.string.element_call_a11y_mute_microphone
+    ElementCallMicrophoneState.MUTED -> R.string.element_call_a11y_unmute_microphone
+    ElementCallMicrophoneState.BLOCKED -> R.string.element_call_a11y_microphone_blocked
+    ElementCallMicrophoneState.NO_DEVICE -> R.string.element_call_a11y_microphone_no_device
 }
 
 /**

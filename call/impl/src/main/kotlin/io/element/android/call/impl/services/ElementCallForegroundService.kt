@@ -215,34 +215,42 @@ class ElementCallForegroundService : Service() {
         private fun isGranted(context: Context, permission: String) =
             ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+        private fun grantedServiceTypes(context: Context, isProjecting: Boolean): Int = serviceTypes(
+            isMicrophoneGranted = isGranted(context, Manifest.permission.RECORD_AUDIO),
+            isCameraGranted = isGranted(context, Manifest.permission.CAMERA),
+            isProjecting = isProjecting,
+            sdkInt = Build.VERSION.SDK_INT,
+        )
+
         /**
-         * The declared types whose permission we actually hold. Never empty when [start] got this
-         * far, because the microphone is checked there first.
+         * The declared types whose permission we actually hold.
          *
          * [isProjecting] is not a permission and cannot be checked for: screen capture is granted as
          * a one-shot token from a system dialog, so the caller has to say. It is claimed *before* the
          * projection is, which is the order Android 14 requires, and dropped as soon as sharing stops
          * so the screen-recording indicator does not linger over a call that is only using a camera.
          * The host must have declared the type in its manifest (README, host requirements).
+         *
+         * Lattice: a call whose microphone was refused still runs, to listen, and a service of type `microphone` cannot be
+         * started without the permission on Android 14+. Such a call is kept as `mediaPlayback`, which it is while it only
+         * plays the others; a grant during the call starts the service again with the microphone instead.
          */
-        private fun grantedServiceTypes(context: Context, isProjecting: Boolean): Int {
-            var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            if (isGranted(context, Manifest.permission.CAMERA)) {
+        internal fun serviceTypes(isMicrophoneGranted: Boolean, isCameraGranted: Boolean, isProjecting: Boolean, sdkInt: Int): Int {
+            var types = if (isMicrophoneGranted) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+            if (isCameraGranted) {
                 types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
             }
-            if (isProjecting && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (isProjecting && sdkInt >= Build.VERSION_CODES.Q) {
                 types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            }
+            if (!isMicrophoneGranted && sdkInt >= Build.VERSION_CODES.Q) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             }
             return types
         }
 
         fun start(context: Context, isProjecting: Boolean = false) {
-            // Starting a microphone foreground service without the permission throws, so bail out
-            // early and let the call run only while the Activity is in the foreground.
-            if (!isGranted(context, Manifest.permission.RECORD_AUDIO)) {
-                Timber.w("ElementCall: not starting foreground service, no microphone permission")
-                return
-            }
+            // Lattice: started without the microphone too, as a call that listens (serviceTypes).
             val intent = Intent(context, ElementCallForegroundService::class.java)
                 .putExtra(EXTRA_IS_PROJECTING, isProjecting)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

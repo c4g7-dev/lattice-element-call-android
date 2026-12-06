@@ -79,7 +79,10 @@ interface ElementCallController {
      */
     fun startCall(callData: ElementCallData)
 
-    /** Answer the microphone permission request. Denial fails the call. Idempotent. */
+    /**
+     * Answer the microphone permission request. Idempotent. Lattice: a denial joins the call without the microphone, to
+     * listen, and a grant during the call publishes it.
+     */
     fun setMicrophonePermissionGranted(granted: Boolean)
 
     /** Answer the camera permission request. A grant turns the camera on, since asking is what the user just did. */

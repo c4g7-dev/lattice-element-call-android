@@ -336,7 +336,13 @@ fun rememberElementCallScreenState(
                 presentedSheet = null
                 settingsSheet = ElementCallSettingsSheet.SCREEN_SHARE
             }
-            ElementCallScreenEvent.ToggleMicrophoneMuted -> controller.setMicrophoneMuted(current?.isMicrophoneMuted != true)
+            ElementCallScreenEvent.ToggleMicrophoneMuted -> when (current?.microphoneState()) {
+                // Lattice: no microphone to unmute; the button says so.
+                ElementCallMicrophoneState.NO_DEVICE -> Unit
+                // Lattice: asked again; the controller publishes it once the answer comes back yes.
+                ElementCallMicrophoneState.BLOCKED -> navigator.requestMicrophonePermission()
+                else -> controller.setMicrophoneMuted(current?.isMicrophoneMuted != true)
+            }
             ElementCallScreenEvent.ToggleDeafened -> controller.setDeafened(current?.isDeafened != true)
             ElementCallScreenEvent.ToggleAudioTestTone -> controller.setAudioTestToneEnabled(current?.isAudioTestToneEnabled != true)
             is ElementCallScreenEvent.SelectAudioDevice -> controller.selectAudioDevice(event.device)
@@ -419,7 +425,8 @@ private class JobRef {
  */
 internal fun ElementCallSnapshot.callTiles(): ImmutableList<CallTileData> {
     val own = ownTile?.let {
-        it.copy(isHero = false, isMicrophoneMuted = isMicrophoneMuted, hasVideo = isCameraEnabled)
+        // Lattice: a microphone that is blocked or not there is as silent on the self view as a muted one.
+        it.copy(isHero = false, isMicrophoneMuted = microphoneState().isSilent, hasVideo = isCameraEnabled)
             .toCallTileData(roomMembers, isLocal = true, isFrontCamera = isFrontCamera)
     }
     val ranked = roster.order.map { ref ->
@@ -504,6 +511,7 @@ private fun ElementCallSnapshot?.toState(
     receiveStats = this?.receiveStats ?: persistentMapOf(),
     frameEncryption = this?.frameEncryption ?: persistentMapOf(),
     isMicrophoneMuted = this?.isMicrophoneMuted == true,
+    microphoneState = this?.microphoneState() ?: ElementCallMicrophoneState.ON,
     isDeafened = this?.isDeafened == true,
     isAudioTestToneEnabled = this?.isAudioTestToneEnabled == true,
     audioDevices = this?.audioDevices ?: persistentListOf(),
@@ -579,6 +587,14 @@ internal const val MIN_FOCUS_TILES = 3
  */
 internal fun canFocusIn(tiles: List<CallTileData>): Boolean =
     tiles.count { it.ring == null } >= MIN_FOCUS_TILES && !SmallCallLayout.isFullBleed(tiles)
+
+/** Lattice: the microphone as its buttons show it, on the call screen and on the minimised bar. */
+internal fun ElementCallSnapshot.microphoneState() = ElementCallMicrophoneState.of(
+    hasMicrophone = hasMicrophone,
+    isPermissionRefused = isMicrophonePermissionRefused,
+    isPermissionGranted = isMicrophonePermissionGranted,
+    isMuted = isMicrophoneMuted,
+)
 
 /** InterCom: the camera as its buttons show it, on the call screen and on the minimised bar. */
 internal fun ElementCallSnapshot.cameraState() = ElementCallCameraState.of(

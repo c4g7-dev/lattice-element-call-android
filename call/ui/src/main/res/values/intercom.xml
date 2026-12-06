@@ -98,4 +98,9 @@
     <!-- %1$s is a number of Mbit/s, "2.5". -->
     <string name="element_call_screen_share_options_server_limit">Limited by the server to %1$s Mbps</string>
     <string name="element_call_screen_share_options_settings">Screen share settings</string>
+    <!-- Lattice: the microphone's blocked and missing states, as the camera's; the call runs in both, to listen. -->
+    <string name="element_call_a11y_microphone_blocked">Microphone access blocked. Tap to allow it</string>
+    <string name="element_call_a11y_microphone_no_device">No microphone found</string>
+    <string name="element_call_permission_microphone_blocked_title">Microphone not allowed</string>
+    <string name="element_call_permission_microphone_blocked_description">Allow access to the microphone in settings to be heard in this call.</string>
 </resources>

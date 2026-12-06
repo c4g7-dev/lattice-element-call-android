@@ -48,6 +48,9 @@ object ElementCallTestTags {
     /** Lattice: one choice of the camera's size in the Preferences sheet. */
     fun preferencesCameraResolution(resolution: MatrixRtcCameraResolution): String = "element_call_preferences_camera_${resolution.name.lowercase()}"
 
+    /** Lattice: the minimised bar's microphone. */
+    const val MINIMIZED_MICROPHONE = "element_call_minimized_microphone"
+
     /** Lattice: one of the share sheet's presets. */
     fun screenSharePreset(preset: MatrixRtcScreenSharePreset): String = "element_call_screen_share_preset_${preset.name.lowercase()}"
 

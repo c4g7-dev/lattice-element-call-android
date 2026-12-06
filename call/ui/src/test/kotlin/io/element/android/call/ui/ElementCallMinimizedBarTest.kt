@@ -71,6 +71,24 @@ class ElementCallMinimizedBarTest : RobolectricTest() {
         toggles.assertSuccess()
     }
 
+    /** Lattice: a refused microphone is drawn blocked, and its tap still reaches the bar's owner, which asks again. */
+    @Test
+    fun `a blocked microphone says so, and a missing one too`() = runAndroidComposeUiTest<ComponentActivity> {
+        val toggles = EnsureCalledOnce()
+        var call by mutableStateOf(aCallSnapshot().copy(isMicrophonePermissionRefused = true))
+        setContent {
+            ElementCallMinimizedBar(call = call, onToggleMicrophone = toggles, onHangUp = {}, onClick = {})
+        }
+
+        clickOnContentDescription(R.string.element_call_a11y_microphone_blocked)
+        toggles.assertSuccess()
+
+        call = aCallSnapshot().copy(hasMicrophone = false)
+        val noDevice = activity!!.getString(R.string.element_call_a11y_microphone_no_device)
+        onNodeWithTag(ElementCallTestTags.MINIMIZED_MICROPHONE)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(noDevice)))
+    }
+
     /** Lattice: a bar given no deafen draws none, as before; one given it deafens, and offers to undeafen while deafened. */
     @Test
     fun `deafen is drawn only where the host gives it`() = runAndroidComposeUiTest<ComponentActivity> {

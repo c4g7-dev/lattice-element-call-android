@@ -149,30 +149,35 @@ class CallAnalyticsTest {
         assertThat(analytics.events.map { it.callKind }.toSet()).containsExactly(GROUP)
     }
 
+    /** Lattice: a refused microphone no longer ends the call: it joins to listen, and is reported as any call is. */
     @Test
-    fun `a refused microphone is its own outcome, not a failure`() = runTest {
-        val controller = createController(isDm = true)
+    fun `a refused microphone joins to listen and connects as any call`() = runTest {
+        val controller = createController()
         controller.setMicrophonePermissionGranted(false)
         runCurrent()
 
-        assertThat(analytics.anonymous()).containsExactly(attempted(DM), outcome(ElementCallAnalyticsOutcome.PERMISSION_REFUSED, DM)).inOrder()
+        assertThat(controller.state.value?.connection).isEqualTo(ElementCallConnection.Connected)
+        assertThat(analytics.anonymous()).containsExactly(attempted(GROUP), outcome(ElementCallAnalyticsOutcome.CONNECTED)).inOrder()
         controller.hangUp()
         runCurrent()
-        assertThat(analytics.events).hasSize(2)
+        assertThat(analytics.names).containsExactly("CallJoinAttempted", "CallJoinOutcome", "CallParticipationEnded").inOrder()
     }
 
     @Test
     fun `the call does not wait on analytics, and a refusal with no room context yet is a group call`() = runTest {
-        val controller = createController(roomContextProvider = FakeElementCallRoomContextProvider(roomContext = null))
+        val joinGate = CompletableDeferred<Unit>()
+        val controller = createController(
+            rtcClient = FakeMatrixRtcClient(joinGate = joinGate),
+            roomContextProvider = FakeElementCallRoomContextProvider(roomContext = null),
+        )
         controller.setMicrophonePermissionGranted(false)
         runCurrent()
-        assertThat(controller.state.value?.connection).isEqualTo(ElementCallConnection.Failed(ElementCallFailure.MicrophoneRefused))
-        assertThat(analytics.anonymous()).containsExactly(attempted(GROUP), outcome(ElementCallAnalyticsOutcome.PERMISSION_REFUSED)).inOrder()
+        assertThat(controller.state.value?.connection).isNotInstanceOf(ElementCallConnection.Failed::class.java)
 
         controller.hangUp()
         runCurrent()
         assertThat(controller.state.value).isNull()
-        assertThat(analytics.events).hasSize(2)
+        assertThat(analytics.anonymous()).containsExactly(attempted(GROUP), outcome(ElementCallAnalyticsOutcome.ABANDONED)).inOrder()
     }
 
     @Test
@@ -195,10 +200,12 @@ class CallAnalyticsTest {
 
     @Test
     fun `a provider with no room knowledge at all makes a refusal a group call`() = runTest {
-        val controller = createController(roomContextProvider = null)
+        val controller = createController(rtcClient = FakeMatrixRtcClient(joinGate = CompletableDeferred()), roomContextProvider = null)
         controller.setMicrophonePermissionGranted(false)
         runCurrent()
-        assertThat(analytics.anonymous()).containsExactly(attempted(GROUP), outcome(ElementCallAnalyticsOutcome.PERMISSION_REFUSED)).inOrder()
+        controller.hangUp()
+        runCurrent()
+        assertThat(analytics.anonymous()).containsExactly(attempted(GROUP), outcome(ElementCallAnalyticsOutcome.ABANDONED)).inOrder()
     }
 
     @Test
@@ -572,7 +579,8 @@ class CallAnalyticsTest {
         denied.hangUp()
         denied.hangUp()
         runCurrent()
-        assertThat(analytics.names).containsExactly("CallJoinAttempted", "CallJoinOutcome").inOrder()
+        // Lattice: a refusal joins to listen, so the call that connected is reported ended as well.
+        assertThat(analytics.names).containsExactly("CallJoinAttempted", "CallJoinOutcome", "CallParticipationEnded").inOrder()
 
         val granted = FakeElementCallAnalytics()
         val controller = createController(analytics = granted, start = false)

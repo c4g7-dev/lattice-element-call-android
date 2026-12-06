@@ -121,6 +121,13 @@ data class ElementCallSnapshot(
     val isCameraPermissionRefused: Boolean = false,
     /** InterCom: whether the device has a camera at all. Without one the camera button says so and does nothing. */
     val hasCamera: Boolean = true,
+    /**
+     * Lattice: whether the microphone permission was refused for this call. The call joins anyway, to listen, as the desktop
+     * does: the microphone button is drawn as blocked, and a grant later in the call publishes the microphone.
+     */
+    val isMicrophonePermissionRefused: Boolean = false,
+    /** Lattice: whether the device has a microphone at all. Without one the call joins to listen, and the button says so. */
+    val hasMicrophone: Boolean = true,
     /** Whether we are publishing a test tone instead of the microphone. */
     val isAudioTestToneEnabled: Boolean = false,
     /**
@@ -271,7 +278,11 @@ sealed interface ElementCallFailure {
     /** The homeserver refused the join for good; [errcode] is its Matrix error code as it sent it, when it gave one. */
     data class JoinRefused(val errcode: String?) : ElementCallFailure
 
-    /** The microphone permission was refused, so the call never joined (042 R5). Started again by the user after a grant. */
+    /**
+     * The microphone permission was refused, so the call never joined (042 R5). Started again by the user after a grant.
+     * Lattice: no longer sent, a refused microphone joins to listen (`ElementCallSnapshot.isMicrophonePermissionRefused`);
+     * kept for hosts that match on it.
+     */
     data object MicrophoneRefused : ElementCallFailure
 
     /**

@@ -38,4 +38,10 @@ interface ElementCallNavigator {
      * platform object with a lifetime rather than a piece of state a screen should hold.
      */
     fun requestScreenCapture()
+
+    /**
+     * Lattice: ask for the microphone again, from its blocked button: the call joined without it. Where Android no longer
+     * asks, this leads to the settings instead. The answer goes to the controller, which publishes the microphone.
+     */
+    fun requestMicrophonePermission()
 }

@@ -31,8 +31,14 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   call, and *no device* on a phone without a camera, both drawn as the camera with a small red no-entry badge
   (`ElementCallCameraState`). A blocked camera's tap asks again, and where Android no longer asks the existing
   dialog leads to the settings; back from the settings with the permission, the button is off again at once
-  (`refreshCameraPermission`). A refused microphone still ends the call with a way to the settings: a call without
-  a microphone would need another kind of foreground service, which is not done here.
+  (`refreshCameraPermission`).
+- **A refused or missing microphone no longer ends the call.** The call joins to listen, as the desktop's does, and the
+  microphone's button has the same four states as the camera's: on, muted, *blocked* and *no device*
+  (`ElementCallMicrophoneState`, `ElementCallSnapshot.isMicrophonePermissionRefused` and `hasMicrophone`). A blocked
+  microphone's tap asks again, and leads to the settings where Android no longer asks; a grant during the call
+  publishes it. Without the permission the foreground service runs as `mediaPlayback` instead of `microphone`, which
+  Android 14 would refuse; the library declares the type and its permission, and a host that declares the service
+  itself adds `mediaPlayback` to its types.
 - **Lattice's animations** (`LatticeMotion.kt`): the icon's ring of dots while a call connects, above "Connecting…",
   and three moving bars in a name tag in place of the microphone while that person speaks. Both stand still with
   Android's animations turned off.
@@ -252,7 +258,7 @@ code lands.
 5. Screen sharing is off by default. A host turns it on with `ElementCallOptions(isScreenSharingEnabled = true)`
    and, in the same change, adds `FOREGROUND_SERVICE_MEDIA_PROJECTION` and the `mediaProjection` type to
    `ElementCallForegroundService` in its own manifest, with `tools:node="merge"`; the library's service declares
-   only `microphone|camera`. That type is Play-reviewed, so the library does not declare it, and without it the
+   only `microphone|camera|mediaPlayback`. That type is Play-reviewed, so the library does not declare it, and without it the
    first share is a `SecurityException` on Android 14+.
    `ElementCallOptions(isSfuFallbackEnabled = true)`, also off, lets a call whose own media server is down borrow another
    member's; turn it on only where those servers accept users from other homeservers.
