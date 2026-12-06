@@ -31,6 +31,10 @@ object LatticeRenderPreviews : TestParameterValuesProvider() {
         "CallFocusPreview",
         "CallFocusLandscapePreview",
         "ElementCallMinimizedBarPreview",
+        "ElementCallScreenShareContentPreview",
+        "ElementCallPreferencesContentPreview",
+        "ElementCallMoreSheetContentPreview",
+        "MicrophoneRefusedDialogPreview",
     )
 
     override fun provideValues(context: Context): List<ComposablePreview<AndroidPreviewInfo>> =
