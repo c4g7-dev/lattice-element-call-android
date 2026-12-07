@@ -92,6 +92,18 @@ object ElementCallTestTags {
 
     const val PREFERENCES_EQUAL_GRID = "element_call_preferences_equal_grid"
 
+    /** Lattice: opt-in watching of screen shares. */
+    const val PREFERENCES_WATCH_AUTOMATICALLY = "element_call_preferences_watch_automatically"
+    const val SHARE_VIEWERS_SHEET = "element_call_share_viewers_sheet"
+    const val OWN_SHARE_VIEWERS = "element_call_own_share_viewers"
+    const val TILE_VOLUME_STOP_WATCHING = "element_call_tile_volume_stop_watching"
+
+    fun watchStream(memberId: String): String = "element_call_watch_stream_$memberId"
+
+    fun stopWatching(memberId: String): String = "element_call_stop_watching_$memberId"
+
+    fun shareViewers(memberId: String): String = "element_call_share_viewers_$memberId"
+
     /** A tile's volume, opened by a long press on it. */
     const val TILE_VOLUME_SHEET = "element_call_tile_volume_sheet"
     const val TILE_VOLUME_SLIDER = "element_call_tile_volume_slider"

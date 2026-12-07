@@ -84,6 +84,20 @@ sealed interface ElementCallScreenEvent {
 
     data object DismissTileVolume : ElementCallScreenEvent
 
+    /** Lattice: Watch stream, on a remote share not watched: its picture and its sound are received. */
+    data class WatchShare(val memberId: String) : ElementCallScreenEvent
+
+    /** Lattice: Stop watching, on a watched remote share: nothing of it is received, until Watch stream. */
+    data class StopWatchingShare(val memberId: String) : ElementCallScreenEvent
+
+    /** Lattice: the eye and count of the share of [memberId], ours included: who sees it. */
+    data class ShowShareViewers(val memberId: String) : ElementCallScreenEvent
+
+    data object DismissShareViewers : ElementCallScreenEvent
+
+    /** Lattice: whether other people's shares are watched as they start. */
+    data class SetWatchStreamsAutomatically(val automatic: Boolean) : ElementCallScreenEvent
+
     /** How loud [source] is played here, at once and from call to call. */
     data class SetPlaybackVolume(val source: MatrixRtcPlaybackSource, val volume: MatrixRtcPlaybackVolume) : ElementCallScreenEvent
 

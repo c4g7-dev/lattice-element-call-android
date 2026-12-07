@@ -15,6 +15,7 @@ import io.element.android.call.api.rtc.id.UserId
 import io.element.android.call.test.aCameraParticipant
 import io.element.android.call.test.aTile
 import io.element.android.call.test.aWindowedRoster
+import kotlinx.collections.immutable.persistentSetOf
 import org.junit.Test
 
 private const val ANOTHER_REMOTE_MEMBER_ID = "3d7f0c7c6f2a4d0b9e8a1c5b7d6e4f21"
@@ -45,6 +46,27 @@ class PictureInPictureCandidateTest {
         )
         assertThat(noVideo.pictureInPictureCandidate(null)?.id?.memberId).isEqualTo(A_REMOTE_MEMBER_ID)
         assertThat(noVideo.pictureInPictureCandidate(null)?.hasVideo).isFalse()
+    }
+
+    @Test
+    fun `a share nobody here watches is its sharer's avatar, and no reason to pick it for its video`() {
+        val roster = listOf(
+            aTile(A_REMOTE_MEMBER_ID, MatrixRtcTileKind.SCREEN_SHARE, hasVideo = true),
+            aTile(ANOTHER_REMOTE_MEMBER_ID, hasVideo = true),
+        ).previewRoster()
+        val unwatched = aCallSnapshot().copy(roster = roster, watchedShares = persistentSetOf())
+
+        assertThat(unwatched.pictureInPictureCandidate(null)?.id?.memberId).isEqualTo(ANOTHER_REMOTE_MEMBER_ID)
+        val spotlit = unwatched.pictureInPictureCandidate(MatrixRtcTileId(A_REMOTE_MEMBER_ID, MatrixRtcTileKind.SCREEN_SHARE))
+        assertThat(spotlit?.id?.kind).isEqualTo(MatrixRtcTileKind.SCREEN_SHARE)
+        assertThat(spotlit?.hasVideo).isFalse()
+
+        // Watched, or where the host does not choose (null), it is the share as ever.
+        for (watched in listOf(persistentSetOf(A_REMOTE_MEMBER_ID), null)) {
+            val chosen = aCallSnapshot().copy(roster = roster, watchedShares = watched).pictureInPictureCandidate(null)
+            assertThat(chosen?.id?.kind).isEqualTo(MatrixRtcTileKind.SCREEN_SHARE)
+            assertThat(chosen?.hasVideo).isTrue()
+        }
     }
 
     @Test

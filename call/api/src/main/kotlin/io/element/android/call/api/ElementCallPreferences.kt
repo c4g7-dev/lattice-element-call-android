@@ -49,6 +49,11 @@ data class ElementCallPreferences(
      * once with what the sheet kept, as the desktop's does; a long press, or the chevron, opens the sheet.
      */
     val hasChosenScreenShare: Boolean = false,
+    /**
+     * Lattice: other people's screens are shown, and downloaded, as soon as they share. Off, a share waits for Watch
+     * stream; one to one, the other person's screen is shown whatever this says.
+     */
+    val watchStreamsAutomatically: Boolean = false,
 ) {
     companion object {
         /**
@@ -143,6 +148,11 @@ interface ElementCallPreferencesStore {
 
     /** Lattice: whether a share has been started from the sheet. An implementation that keeps nothing opens the sheet each time. */
     var hasChosenScreenShare: Boolean
+        get() = false
+        set(value) = Unit
+
+    /** Lattice: whether shares are watched as they start. An implementation that keeps nothing waits for Watch stream. */
+    var watchStreamsAutomatically: Boolean
         get() = false
         set(value) = Unit
 }

@@ -15,6 +15,7 @@ import io.element.android.call.api.ElementCallFailure
 import io.element.android.call.api.ElementCallHandRequestFailure
 import io.element.android.call.api.ElementCallInterruption
 import io.element.android.call.api.ElementCallRoomMember
+import io.element.android.call.api.ElementCallShareViewer
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
@@ -36,6 +37,7 @@ import io.element.android.call.api.rtc.MatrixRtcStreamState
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
 import io.element.android.call.api.rtc.id.UserId
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
@@ -478,7 +480,158 @@ fun anElementCallScreenState(
     connectionStats: ElementCallConnectionStats? = null,
     // Lattice: names for the tiles, as a room's members give them; without, a tile shows the user id.
     roomMembers: Map<UserId, ElementCallRoomMember> = emptyMap(),
+    // Lattice: the remote shares watched, by member id; null watches every one, as a host that does not choose.
+    watchedShares: Set<String>? = null,
+    // Lattice: who sees each share, by its sharer's member id, ours included.
+    shareViewers: Map<String, List<ElementCallShareViewer>> = emptyMap(),
+    shownShareViewersOf: String? = null,
+    watchStreamsAutomatically: Boolean = false,
     eventSink: (ElementCallScreenEvent) -> Unit = {},
+): ElementCallScreenState {
+    val ownUserId = participants.firstOrNull { it.isLocal }?.userId
+    val ownMemberId = participants.firstOrNull { it.isLocal }?.memberId
+    val ownShareViewers = ownMemberId?.takeIf { isScreenSharing }?.let { shareViewers[it] }.orEmpty().toCallShareViewers(roomMembers, ownUserId)
+    val tiles = previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera, roomMembers)
+        .map { it.withWatching(watchedShares, shareViewers, roomMembers, ownUserId) }
+        .toImmutableList()
+    return elementCallScreenStateOf(
+        connection = connection,
+        isAudioCall = isAudioCall,
+        memberCount = memberCount,
+        participants = participants,
+        tiles = tiles,
+        audioLevels = audioLevels,
+        receiveStats = receiveStats,
+        frameEncryption = frameEncryption,
+        handRaisedIds = handRaisedIds,
+        isMicrophoneMuted = isMicrophoneMuted,
+        microphoneState = microphoneState,
+        isDeafened = isDeafened,
+        isAudioTestToneEnabled = isAudioTestToneEnabled,
+        audioDevices = audioDevices,
+        selectedAudioDevice = selectedAudioDevice,
+        isMicrophonePermissionGranted = isMicrophonePermissionGranted,
+        isCameraEnabled = isCameraEnabled,
+        isFrontCamera = isFrontCamera,
+        isCameraPermissionGranted = isCameraPermissionGranted,
+        cameraState = cameraState,
+        aloneDeadlineElapsedMs = aloneDeadlineElapsedMs,
+        isScreenShareAvailable = isScreenShareAvailable,
+        isScreenSharing = isScreenSharing,
+        isTileStatsVisible = isTileStatsVisible,
+        videoFrames = videoFrames,
+        roomName = roomName,
+        isDm = isDm,
+        connectedAtElapsedMs = connectedAtElapsedMs,
+        libraryVersion = libraryVersion,
+        coreVersion = coreVersion,
+        fullscreenTileId = fullscreenTileId,
+        isFullscreenChromeVisible = isFullscreenChromeVisible,
+        focusedTileId = focusedTileId,
+        isStageChromeVisible = isStageChromeVisible,
+        isCameraSwitchAvailable = isCameraSwitchAvailable,
+        ownTileCorner = ownTileCorner,
+        handRequestFailure = handRequestFailure,
+        isRaiseHandEnabled = isRaiseHandEnabled,
+        isScreenShareStartEnabled = isScreenShareStartEnabled,
+        sharesScreenAtOnce = sharesScreenAtOnce,
+        screenShareServerLimitBps = screenShareServerLimitBps,
+        interruptions = interruptions,
+        reactions = reactions,
+        settingsSheet = settingsSheet,
+        showsReactions = showsReactions,
+        playsReactionSounds = playsReactionSounds,
+        soundEffectsVolume = soundEffectsVolume,
+        membershipFormat = membershipFormat,
+        videoCodec = videoCodec,
+        screenShare = screenShare,
+        stageLayout = stageLayout,
+        aloneTimeout = aloneTimeout,
+        cameraResolution = cameraResolution,
+        playbackVolumes = playbackVolumes,
+        volumeTile = volumeTile,
+        videoCodecs = videoCodecs,
+        joiningFormat = joiningFormat,
+        isDeveloperModeEnabled = isDeveloperModeEnabled,
+        isReactionControlEnabled = isReactionControlEnabled,
+        presentedSheet = presentedSheet,
+        connectionStats = connectionStats,
+        ownShareViewers = ownShareViewers,
+        shownShareViewers = shownShareViewersOf?.let { memberId ->
+            if (memberId == ownMemberId) ownShareViewers else tiles.firstOrNull { it.isScreenShare && it.memberId == memberId }?.viewers
+        },
+        watchStreamsAutomatically = watchStreamsAutomatically,
+        eventSink = eventSink,
+    )
+}
+
+/** The builder above with its tiles already made: what [anElementCallScreenState] passes on. */
+private fun elementCallScreenStateOf(
+    connection: ElementCallConnection,
+    isAudioCall: Boolean,
+    memberCount: Int,
+    participants: List<MatrixRtcParticipant>,
+    tiles: ImmutableList<CallTileData>,
+    audioLevels: Map<String, MatrixRtcAudioLevel>,
+    receiveStats: Map<MatrixRtcStreamRef, MatrixRtcReceiveStats>,
+    frameEncryption: Map<String, MatrixRtcFrameEncryptionState>,
+    handRaisedIds: Set<String>,
+    isMicrophoneMuted: Boolean,
+    microphoneState: ElementCallMicrophoneState,
+    isDeafened: Boolean,
+    isAudioTestToneEnabled: Boolean,
+    audioDevices: List<CallAudioDevice>,
+    selectedAudioDevice: CallAudioDevice?,
+    isMicrophonePermissionGranted: Boolean,
+    isCameraEnabled: Boolean,
+    isFrontCamera: Boolean,
+    isCameraPermissionGranted: Boolean,
+    cameraState: ElementCallCameraState,
+    aloneDeadlineElapsedMs: Long?,
+    isScreenShareAvailable: Boolean,
+    isScreenSharing: Boolean,
+    isTileStatsVisible: Boolean,
+    videoFrames: Map<String, Flow<MatrixRtcVideoFrame>>,
+    roomName: String?,
+    isDm: Boolean,
+    connectedAtElapsedMs: Long?,
+    libraryVersion: String,
+    coreVersion: String,
+    fullscreenTileId: String?,
+    isFullscreenChromeVisible: Boolean,
+    focusedTileId: String?,
+    isStageChromeVisible: Boolean,
+    isCameraSwitchAvailable: Boolean,
+    ownTileCorner: ElementCallOwnTileCorner,
+    handRequestFailure: ElementCallHandRequestFailure?,
+    isRaiseHandEnabled: Boolean,
+    isScreenShareStartEnabled: Boolean,
+    sharesScreenAtOnce: Boolean,
+    screenShareServerLimitBps: Long?,
+    interruptions: List<ElementCallInterruption>,
+    reactions: Flow<ElementCallReactionBubbleData>,
+    settingsSheet: ElementCallSettingsSheet?,
+    showsReactions: Boolean,
+    playsReactionSounds: Boolean,
+    soundEffectsVolume: Float,
+    membershipFormat: MatrixRtcMembershipFormat,
+    videoCodec: MatrixRtcVideoCodec,
+    screenShare: MatrixRtcScreenShareOptions,
+    stageLayout: ElementCallStageLayout,
+    aloneTimeout: ElementCallAloneTimeout?,
+    cameraResolution: MatrixRtcCameraResolution,
+    playbackVolumes: Map<MatrixRtcPlaybackSource, MatrixRtcPlaybackVolume>,
+    volumeTile: CallTileData?,
+    videoCodecs: List<MatrixRtcVideoCodec>,
+    joiningFormat: MatrixRtcMembershipFormat?,
+    isDeveloperModeEnabled: Boolean,
+    isReactionControlEnabled: Boolean,
+    presentedSheet: ElementCallSheet?,
+    connectionStats: ElementCallConnectionStats?,
+    ownShareViewers: ImmutableList<CallShareViewer>,
+    shownShareViewers: ImmutableList<CallShareViewer>?,
+    watchStreamsAutomatically: Boolean,
+    eventSink: (ElementCallScreenEvent) -> Unit,
 ) = ElementCallScreenState(
     connection = connection,
     isAudioCall = isAudioCall,
@@ -511,15 +664,16 @@ fun anElementCallScreenState(
     connectedAtElapsedMs = connectedAtElapsedMs,
     // Derived rather than passed, so a preview cannot describe a call whose tiles disagree with its
     // participants - which is exactly the sort of state the real presenter can never produce.
-    // A focus makes every hero an ordinary tile of the strip, as the presenter does.
-    tiles = previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera, roomMembers)
-        .let { tiles -> if (focusedTileId != null) tiles.map { it.copy(isHero = false) }.toImmutableList() else tiles },
+    // A focus makes every hero an ordinary tile of the strip, as the presenter does; Lattice: and so does the equal grid.
+    tiles = tiles.let { tiles ->
+        if (focusedTileId != null || stageLayout == ElementCallStageLayout.EQUAL_GRID) tiles.map { it.copy(isHero = false) }.toImmutableList() else tiles
+    },
     // As the presenter chooses it with nothing remembered: the first hero, the speaker past the threshold, else nothing.
-    spotlight = if (focusedTileId != null) {
+    spotlight = if (focusedTileId != null || stageLayout == ElementCallStageLayout.EQUAL_GRID) {
         CallSpotlight.Choice.None
     } else {
         CallSpotlight.choose(
-            previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera, roomMembers),
+            tiles,
             shownHeroId = null,
             lastSpeakerId = null
         )
@@ -566,6 +720,9 @@ fun anElementCallScreenState(
     videoCodecs = videoCodecs.toImmutableList(),
     joiningFormat = joiningFormat,
     isDeveloperModeEnabled = isDeveloperModeEnabled,
+    ownShareViewers = ownShareViewers,
+    shownShareViewers = shownShareViewers,
+    watchStreamsAutomatically = watchStreamsAutomatically,
     eventSink = eventSink,
 )
 

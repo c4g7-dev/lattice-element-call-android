@@ -60,6 +60,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -67,6 +69,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.matrix.rtc.FfiAudioSourceConfig
 import org.matrix.rtc.FfiLocalTrack
@@ -379,12 +383,14 @@ internal class RustMatrixRtcMediaSession(
         remoteVideoFlows.keys.removeAll { it.memberId == memberId }
         trackReplacements.keys.removeAll { it.memberId == memberId }
         appliedConstraints.keys.removeAll { it.memberId == memberId }
+        requestedConstraints.keys.removeAll { it.memberId == memberId }
     }
 
     fun start() {
         pumpEvents()
         pumpTiles()
         followPlayback()
+        followWatching()
         pollReceiveStats()
     }
 
@@ -401,8 +407,7 @@ internal class RustMatrixRtcMediaSession(
      */
     private fun followPlayback() {
         callScope.launch {
-            _tiles
-                .map { playbackCandidates(it.order, localMemberId) }
+            combine(_tiles, watchedShares) { roster, watched -> playbackCandidates(roster.order, localMemberId, watched) }
                 .collect { wanted ->
                     wantedPlayback = wanted
                     (playbackClaims - wanted).forEach { stopPlayback(it) }
@@ -691,11 +696,68 @@ internal class RustMatrixRtcMediaSession(
         kind: MatrixRtcStreamKind,
         constraints: MatrixRtcVideoConstraints,
     ): Result<Unit> = runCatchingExceptions {
+        val key = MatrixRtcStreamRef(memberId, kind)
+        constraintsMutex.withLock {
+            // Lattice: kept for when the share is watched; until then it stays released.
+            requestedConstraints[key] = constraints
+            applyConstraints(key, if (isReleasedShare(key)) MatrixRtcVideoConstraints.Released else constraints)
+        }
+    }.onFailure {
+        Timber.w(it, "MatrixRTC: could not set video constraints for $memberId")
+    }
+
+    /** Lattice: the remote shares we watch, by member id; nothing until the controller says. See [setWatchedShares]. */
+    private val watchedShares = MutableStateFlow<Set<String>>(emptySet())
+
+    override fun setWatchedShares(memberIds: Set<String>) {
+        watchedShares.value = memberIds
+    }
+
+    /** Lattice: a remote share's picture or sound that nobody here watches. */
+    private fun isReleasedShare(ref: MatrixRtcStreamRef): Boolean =
+        ref.memberId != localMemberId && ref.kind in SHARE_KINDS && ref.memberId !in watchedShares.value
+
+    /**
+     * Lattice: every remote member's share released from the moment they are in the roster, before they share at all: the
+     * core keeps a member's constraints and applies them as the stream is subscribed, so an unwatched share is never
+     * forwarded. Watched, the picture goes back to what its tile last asked for, or to the SFU's choice until it asks, and
+     * the sound is let through.
+     */
+    private fun followWatching() {
+        callScope.launch {
+            val remoteMembers = _tiles
+                .map { roster -> roster.order.mapTo(mutableSetOf()) { it.id.memberId } - localMemberId }
+                .distinctUntilChanged()
+            combine(remoteMembers, watchedShares) { members, watched -> members to watched }
+                .collect { (members, watched) ->
+                    for (memberId in members) {
+                        val isWatched = memberId in watched
+                        runCatchingExceptions {
+                            constraintsMutex.withLock {
+                                val video = MatrixRtcStreamRef(memberId, MatrixRtcStreamKind.SCREEN_SHARE)
+                                val audio = MatrixRtcStreamRef(memberId, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO)
+                                applyConstraints(video, if (isWatched) requestedConstraints[video] ?: RECEIVED else MatrixRtcVideoConstraints.Released)
+                                applyConstraints(audio, if (isWatched) RECEIVED else MatrixRtcVideoConstraints.Released)
+                            }
+                        }.onFailure { Timber.w(it, "MatrixRTC: could not ${if (isWatched) "watch" else "release"} the share of $memberId") }
+                    }
+                }
+        }
+    }
+
+    /** Lattice: one at a time, so a share watched or let go never loses to a tile's report racing it. */
+    private val constraintsMutex = Mutex()
+
+    /** Lattice: what each tile last asked for, see [setVideoConstraints]; a released share's is held here. */
+    private val requestedConstraints = ConcurrentHashMap<MatrixRtcStreamRef, MatrixRtcVideoConstraints>()
+
+    private suspend fun applyConstraints(key: MatrixRtcStreamRef, constraints: MatrixRtcVideoConstraints) {
         // Skipped when nothing changed, because a tile's size is recomputed on every layout pass and
         // most of those land on the same numbers. The FFI call is cheap but it reaches the SFU.
-        val key = MatrixRtcStreamRef(memberId, kind)
-        if (appliedConstraints[key] == constraints) return@runCatchingExceptions
+        if (appliedConstraints[key] == constraints) return
         appliedConstraints[key] = constraints
+        val memberId = key.memberId
+        val kind = key.kind
 
         withContext(ffiDispatcher) {
             mediaSession.setConstraints(
@@ -708,7 +770,8 @@ internal class RustMatrixRtcMediaSession(
                     visible = constraints.isVisible,
                     // Dimensions rather than a quality band. The layout knows the exact size it is
                     // drawing at, and a band would be our guess about that same number.
-                    detail = if (constraints.isVisible) {
+                    // Lattice: no size at all is the SFU's own choice, for a share's sound and a picture nobody has measured.
+                    detail = if (constraints.isVisible && (constraints.widthPx > 0 || constraints.heightPx > 0)) {
                         FfiVideoDetail.Dimensions(constraints.widthPx.toUInt(), constraints.heightPx.toUInt())
                     } else {
                         FfiVideoDetail.Auto
@@ -725,8 +788,6 @@ internal class RustMatrixRtcMediaSession(
                     else -> "${constraints.widthPx}x${constraints.heightPx}"
                 }
         )
-    }.onFailure {
-        Timber.w(it, "MatrixRTC: could not set video constraints for $memberId")
     }
 
     /** Last constraints actually sent per stream, so unchanged ones are not sent again. */
@@ -1093,9 +1154,11 @@ internal fun streamsToPoll(composed: Collection<MatrixRtcTileId>, withMicrophone
  * What we try to play: the voice of every remote person tile in the order and the audio of every remote screen share
  * tile. Whether they have a microphone, or the share any audio, opening it tells us.
  */
-internal fun playbackCandidates(order: List<MatrixRtcTileRef>, localMemberId: String): Set<MatrixRtcStreamRef> =
+internal fun playbackCandidates(order: List<MatrixRtcTileRef>, localMemberId: String, watchedShares: Set<String>): Set<MatrixRtcStreamRef> =
     order
         .filter { it.id.memberId != localMemberId }
+        // Lattice: a share nobody here watches is not heard either.
+        .filter { it.id.kind != MatrixRtcTileKind.SCREEN_SHARE || it.id.memberId in watchedShares }
         .mapTo(mutableSetOf()) {
             MatrixRtcStreamRef(
                 memberId = it.id.memberId,
@@ -1125,3 +1188,9 @@ private fun FfiSendStats.toSendStats() = MatrixRtcSendStats(
         )
     },
 )
+
+/** Lattice: a share's picture and its sound, both released while it is not watched. */
+private val SHARE_KINDS = setOf(MatrixRtcStreamKind.SCREEN_SHARE, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO)
+
+/** Lattice: received, at the size the SFU picks: a share's sound, and a watched picture before its tile has asked. */
+private val RECEIVED = MatrixRtcVideoConstraints(isEnabled = true, isVisible = true, widthPx = 0, heightPx = 0)

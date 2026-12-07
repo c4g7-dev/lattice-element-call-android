@@ -284,6 +284,12 @@ data class ElementCallScreenState(
     val joiningFormat: MatrixRtcMembershipFormat?,
     /** Whether the settings menu offers Developer options (043 R4). */
     val isDeveloperModeEnabled: Boolean,
+    /** Lattice: who sees our own screen share, for the eye and count in the sharing banner; empty while we do not share. */
+    val ownShareViewers: ImmutableList<CallShareViewer>,
+    /** Lattice: the list behind a share's eye, while it is open: who sees that share. Null while it is closed. */
+    val shownShareViewers: ImmutableList<CallShareViewer>?,
+    /** Lattice: other people's shares are watched as they start, for the Preferences sheet. */
+    val watchStreamsAutomatically: Boolean,
     val eventSink: (ElementCallScreenEvent) -> Unit,
 ) {
     val spotlightTileId: String? get() = focusedTileId ?: spotlight.tileId

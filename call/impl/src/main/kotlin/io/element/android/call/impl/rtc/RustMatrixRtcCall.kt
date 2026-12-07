@@ -13,20 +13,28 @@ import io.element.android.call.api.rtc.MatrixRtcCall
 import io.element.android.call.api.rtc.MatrixRtcCallIntent
 import io.element.android.call.api.rtc.MatrixRtcCallStatus
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
+import io.element.android.call.api.rtc.MatrixRtcDevice
 import io.element.android.call.api.rtc.MatrixRtcLeaveReason
 import io.element.android.call.api.rtc.MatrixRtcMediaSession
 import io.element.android.call.api.rtc.MatrixRtcMembership
 import io.element.android.call.api.rtc.MatrixRtcReactionKind
+import io.element.android.call.api.rtc.MatrixRtcToDeviceMessage
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.id.RoomId
+import io.element.android.call.api.rtc.id.UserId
 import io.element.android.call.impl.util.childScope
 import io.element.android.call.impl.util.runCatchingExceptions
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -34,8 +42,13 @@ import kotlinx.coroutines.withContext
 import org.matrix.rtc.FfiCallIntent
 import org.matrix.rtc.FfiLeaveReason
 import org.matrix.rtc.FfiLeaveSessionParams
+import org.matrix.rtc.FfiToDeviceMessageIn
+import org.matrix.rtc.FfiToDeviceRecipient
+import org.matrix.rtc.MatrixBackend
 import org.matrix.rtc.MediaSessionConfig
+import org.matrix.rtc.NoPointer
 import org.matrix.rtc.RtcCall
+import org.matrix.rtc.ToDeviceSink
 import org.matrix.rtc.connectMediaSession
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
@@ -48,6 +61,8 @@ internal class RustMatrixRtcCall(
     private val ffiDispatcher: CoroutineDispatcher,
     /** Passed straight to the media session, which needs one to open the camera. */
     private val context: Context,
+    /** Lattice: the host's, for the to-device messages of the call's own, see [sendToDevice]. */
+    private val backend: MatrixBackend,
 ) : MatrixRtcCall {
     override val slotId: String = rtcCall.slotId()
     override val memberId: String = rtcCall.memberId()
@@ -163,6 +178,41 @@ internal class RustMatrixRtcCall(
             }
         }.also { callScope.cancel() }
     }
+
+    override val ownDevice: MatrixRtcDevice? by lazy {
+        runCatchingExceptions { MatrixRtcDevice(UserId(backend.ownUserId()), backend.ownDeviceId()) }
+            .onFailure { Timber.w(it, "MatrixRTC: the host could not say which device we are") }
+            .getOrNull()
+    }
+
+    /** Lattice: over the host's backend, which encrypts every to-device message it sends. */
+    override suspend fun sendToDevice(type: String, contentJson: String, recipients: List<MatrixRtcDevice>): Result<Unit> {
+        if (recipients.isEmpty()) return Result.success(Unit)
+        return withContext(dispatchers.io) {
+            runCatchingExceptions {
+                val deliveries = backend.sendToDeviceMessage(recipients.map { FfiToDeviceRecipient(it.userId.value, it.deviceId) }, type, contentJson)
+                val missed = deliveries.filter { it.error != null }
+                if (missed.isNotEmpty()) Timber.w("MatrixRTC: $type not delivered to ${missed.joinToString { "${it.userId}/${it.deviceId}" }}")
+            }.onFailure {
+                Timber.w(it, "MatrixRTC: could not send $type")
+            }
+        }
+    }
+
+    /**
+     * Lattice: a subscription of our own beside the core's, for a type the core does not know. The sink is the bindings'
+     * class without a native half: the host's backend calls it from Kotlin, so nothing crosses into Rust.
+     */
+    override fun toDeviceMessages(type: String): Flow<MatrixRtcToDeviceMessage> = callbackFlow {
+        val sink = object : ToDeviceSink(NoPointer) {
+            override fun onToDeviceMessage(message: FfiToDeviceMessageIn) {
+                if (message.eventType != type) return
+                trySend(MatrixRtcToDeviceMessage(sender = message.sender, contentJson = message.contentJson, isEncrypted = message.encryption.encrypted))
+            }
+        }
+        val subscription = backend.subscribeToDevice(listOf(type), sink)
+        awaitClose { subscription.cancel() }
+    }.buffer(Channel.UNLIMITED)
 
     override fun close() {
         // Stops the roster reader and any media. Does not leave: a dropped call expires through its delayed leave.

@@ -191,6 +191,13 @@ class SampleElementCallController(
         preferences.value = preferences.value.copy(hasChosenScreenShare = chosen)
     }
 
+    // Lattice: the sample's fake call has no remote shares to watch.
+    override fun setWatching(memberId: String, watching: Boolean) = Unit
+
+    override fun setWatchStreamsAutomatically(automatic: Boolean) {
+        preferences.value = preferences.value.copy(watchStreamsAutomatically = automatic)
+    }
+
     override fun setStageLayout(layout: ElementCallStageLayout) {
         preferences.value = preferences.value.copy(stageLayout = layout)
     }

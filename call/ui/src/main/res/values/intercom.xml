@@ -103,4 +103,18 @@
     <string name="element_call_a11y_microphone_no_device">No microphone found</string>
     <string name="element_call_permission_microphone_blocked_title">Microphone not allowed</string>
     <string name="element_call_permission_microphone_blocked_description">Allow access to the microphone in settings to be heard in this call.</string>
+    <!-- Lattice: opt-in watching of screen shares, as the desktop words it (spec-watching §4). -->
+    <!-- %1$s is the sharer's name. -->
+    <string name="element_call_watch_is_streaming">%1$s is streaming</string>
+    <string name="element_call_watch_stream">Watch stream</string>
+    <string name="element_call_watch_stop">Stop watching</string>
+    <plurals name="element_call_watch_count">
+        <item quantity="one">%1$d watching</item>
+        <item quantity="other">%1$d watching</item>
+    </plurals>
+    <string name="element_call_watch_none">No one is watching</string>
+    <string name="element_call_watch_list_title">Watching</string>
+    <string name="element_call_watch_older_app">Older app: sees every stream</string>
+    <string name="element_call_preferences_watch_automatically">Watch streams automatically</string>
+    <string name="element_call_preferences_watch_automatically_description">Show other people\'s screens as soon as they share. Off, a share waits for you to press Watch stream, and nothing of it is downloaded until you do. With one other person in the call their screen is always shown.</string>
 </resources>

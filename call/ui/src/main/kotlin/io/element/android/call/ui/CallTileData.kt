@@ -16,6 +16,8 @@ import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcTileRef
 import io.element.android.call.api.rtc.MatrixRtcUnableToDecrypt
 import io.element.android.call.api.rtc.id.UserId
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
 
 /**
  * One of the core's tiles - a member's camera, or their screen - as it needs to be drawn.
@@ -57,6 +59,13 @@ data class CallTileData(
     val handPosition: Int? = null,
     /** Set on the callee a DM call is ringing: not a tile, but drawn in the slot their tile will take (030 R15, R21). */
     val ring: CallRing? = null,
+    /**
+     * Lattice: a remote screen share not watched here. Nothing of it is received: the tile draws its sharer's avatar,
+     * "is streaming" and Watch stream, and has no video, volume, fullscreen or picture in picture.
+     */
+    val isUnwatchedShare: Boolean = false,
+    /** Lattice: who sees this share, for its eye and count; empty on a tile that is not a share. */
+    val viewers: ImmutableList<CallShareViewer> = persistentListOf(),
 ) {
     val isHandRaised: Boolean get() = handPosition != null
 

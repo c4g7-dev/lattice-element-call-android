@@ -498,6 +498,7 @@ internal fun CallStage(
                 isPictureInPictureSource = tile.tileId == state.pictureInPictureTileId,
                 isLeavingForPictureInPicture = state.isLeavingForPictureInPicture,
                 nameInset = if (slot.appearance == CallTileAppearance.Spotlight) spotlightUnderControls else 0.dp,
+                showsWatchControls = !slot.isFullscreen || state.isFullscreenChromeVisible,
                 eventSink = state.eventSink,
             )
         }
@@ -733,6 +734,8 @@ private fun PlacedTile(
     isLeavingForPictureInPicture: Boolean,
     /** How far above its bottom edge the tile's name sits: clear of the control bar where the bar floats over the tile. */
     nameInset: Dp,
+    /** Lattice: whether a share's eye and Stop watching are drawn: not while the fullscreen HUD is hidden. */
+    showsWatchControls: Boolean,
     eventSink: (ElementCallScreenEvent) -> Unit,
 ) {
     val pictureInPictureSource = pictureInPictureSourceModifier(isPictureInPictureSource) {
@@ -830,6 +833,10 @@ private fun PlacedTile(
             onVideoSizeChange?.invoke(size)
         },
         floatingCorner = floatingCorner,
+        onWatch = { eventSink(ElementCallScreenEvent.WatchShare(tile.memberId)) },
+        onStopWatching = { eventSink(ElementCallScreenEvent.StopWatchingShare(tile.memberId)) },
+        onShowViewers = { eventSink(ElementCallScreenEvent.ShowShareViewers(tile.memberId)) },
+        showsWatchControls = showsWatchControls,
         modifier = Modifier
             .testTag(ElementCallTestTags.tile(tile.tileId))
             .semantics {
@@ -839,7 +846,8 @@ private fun PlacedTile(
                     eventSink(ElementCallScreenEvent.ToggleFullscreen(tile.tileId))
                     true
                 }
-                val actions = moves + listOfNotNull(fullscreenAction.takeIf { allowsFullscreen })
+                // Lattice: a share not watched has nothing to show fullscreen.
+                val actions = moves + listOfNotNull(fullscreenAction.takeIf { allowsFullscreen && !tile.isUnwatchedShare })
                 if (actions.isNotEmpty()) customActions = actions
             }
             .animatedSlot(slot.rect, isSticky = slot.isSticky, scrollOffset = scrollOffset, onArrive = { isRaised = slot.isFullscreen }, drag = drag)
@@ -872,9 +880,9 @@ private fun PlacedTile(
             // without consuming it, so a double tap right after a scroll is two clean taps.
             .tileTapGestures(
                 onTap = onTap,
-                onDoubleTap = { if (allowsFullscreen) eventSink(ElementCallScreenEvent.ToggleFullscreen(tile.tileId)) },
-                // Its volume, for a tile that is somebody else's.
-                onLongPress = showVolume.takeUnless { tile.isLocal || tile.ring != null },
+                onDoubleTap = { if (allowsFullscreen && !tile.isUnwatchedShare) eventSink(ElementCallScreenEvent.ToggleFullscreen(tile.tileId)) },
+                // Its volume, for a tile that is somebody else's; nothing on a share not watched, which plays nothing.
+                onLongPress = showVolume.takeUnless { tile.isLocal || tile.ring != null || tile.isUnwatchedShare },
             )
             .then(pictureInPictureSource)
             // Our own floating tile is not in the floating window, so it is not in what shrinks into it either.

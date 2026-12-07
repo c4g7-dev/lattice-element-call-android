@@ -45,7 +45,7 @@ fun ElementCallSnapshot.pictureInPictureCandidate(spotlightId: MatrixRtcTileId?)
     if (spotlightId != null && spotlightId == ownTile?.id) return ownCandidate()
     val order = roster.order
     val chosen = spotlightId?.let { id -> order.firstOrNull { it.id == id } }
-        ?: order.firstOrNull { roster.detail[it.id]?.hasVideo == true }
+        ?: order.firstOrNull { roster.detail[it.id]?.hasVideo == true && !isUnwatchedShare(it.id) }
         ?: order.firstOrNull()
     if (chosen != null) {
         return PictureInPictureCandidate(
@@ -53,7 +53,8 @@ fun ElementCallSnapshot.pictureInPictureCandidate(spotlightId: MatrixRtcTileId?)
             userId = chosen.userId,
             roomMember = roomMembers[chosen.userId],
             // An interrupted member is their avatar here too, not their last frame (034 R34).
-            hasVideo =
+            // Lattice: and a share nobody here watches is its sharer's avatar, as on its tile.
+            hasVideo = !isUnwatchedShare(chosen.id) &&
                 roster.detail[chosen.id]?.let { it.hasVideo && it.connection == MatrixRtcConnectionState.CONNECTED && it.unableToDecrypt == null } == true,
             isLocal = false,
             isRingingCallee = false,

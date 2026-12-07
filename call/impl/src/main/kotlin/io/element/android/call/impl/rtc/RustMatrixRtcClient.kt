@@ -71,6 +71,7 @@ internal class RustMatrixRtcClient(
             ffiDispatcher = ffiDispatcher,
             context = context,
             sessionCoroutineScope = sessionCoroutineScope,
+            backend = backend,
         )
     }
 

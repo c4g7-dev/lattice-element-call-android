@@ -29,6 +29,7 @@ import org.matrix.rtc.FfiGroupNotify
 import org.matrix.rtc.FfiJoinSessionParams
 import org.matrix.rtc.FfiJoinTransport
 import org.matrix.rtc.FfiRingConfig
+import org.matrix.rtc.MatrixBackend
 import org.matrix.rtc.MatrixRtcFfiException
 import org.matrix.rtc.RtcRoom
 import timber.log.Timber
@@ -41,6 +42,8 @@ internal class RustMatrixRtcRoom(
     private val ffiDispatcher: CoroutineDispatcher,
     private val context: Context,
     private val sessionCoroutineScope: CoroutineScope,
+    /** Lattice: the host's, for the to-device messages a call sends and receives of its own. */
+    private val backend: MatrixBackend,
 ) : MatrixRtcRoom {
     private val mutex = Mutex()
     private var call: RustMatrixRtcCall? = null
@@ -76,6 +79,7 @@ internal class RustMatrixRtcRoom(
                 dispatchers = dispatchers,
                 ffiDispatcher = ffiDispatcher,
                 context = context,
+                backend = backend,
             ).also {
                 call = it
                 it.start()

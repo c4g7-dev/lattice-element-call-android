@@ -54,6 +54,7 @@ internal class StoredElementCallPreferences(
         aloneTimeout = hostAloneTimeout?.let { store.aloneTimeout ?: ElementCallAloneTimeout.of(it) },
         cameraResolution = store.cameraResolution,
         hasChosenScreenShare = store.hasChosenScreenShare,
+        watchStreamsAutomatically = store.watchStreamsAutomatically,
     )
 
     /** InterCom: nothing where the host has not turned the wait on. */
@@ -117,6 +118,13 @@ internal class StoredElementCallPreferences(
     fun setScreenShareChosen(chosen: Boolean) {
         store.hasChosenScreenShare = chosen
         _value.update { it.copy(hasChosenScreenShare = chosen) }
+    }
+
+    /** Lattice: turned on, the shares running that were not stopped by hand are watched at once; off changes nothing running. */
+    fun setWatchStreamsAutomatically(automatic: Boolean) {
+        Timber.i("ElementCall: watch streams automatically $automatic")
+        store.watchStreamsAutomatically = automatic
+        _value.update { it.copy(watchStreamsAutomatically = automatic) }
     }
 
     /** Lattice: read at the next join, as the codec is. */

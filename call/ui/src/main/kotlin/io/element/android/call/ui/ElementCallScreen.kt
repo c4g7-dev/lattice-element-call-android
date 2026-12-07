@@ -378,6 +378,7 @@ fun ElementCallScreen(
         }
     }
     state.volumeTile?.let { ElementCallTileVolumeSheet(state = state, tile = it) }
+    state.shownShareViewers?.let { ElementCallShareViewersSheet(state = state, viewers = it) }
     when (state.presentedSheet) {
         ElementCallSheet.MORE -> ElementCallMoreSheet(state = state)
         ElementCallSheet.REACTIONS -> ElementCallReactionPicker(state = state)
@@ -631,6 +632,15 @@ private fun ScreenShareBanner(state: ElementCallScreenState, modifier: Modifier 
                 color = ElementCallTheme.colors.onOverlay,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                // Lattice: the eye and count keep their room; the words give way.
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            // Lattice: who sees our screen, zero included; a tap lists them.
+            val ownMemberId = state.tiles.firstOrNull { it.isLocal }?.memberId
+            ShareViewersPill(
+                count = state.ownShareViewers.size,
+                onClick = ownMemberId?.let { { state.eventSink(ElementCallScreenEvent.ShowShareViewers(it)) } },
+                modifier = Modifier.testTag(ElementCallTestTags.OWN_SHARE_VIEWERS),
             )
             TextButton(
                 onClick = { state.eventSink(ElementCallScreenEvent.ToggleScreenShare) },

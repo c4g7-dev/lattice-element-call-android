@@ -140,6 +140,12 @@ fun rememberElementCallScreenState(
     var fullscreenTileId by rememberSaveable { mutableStateOf<String?>(null) }
     // The tile whose volume sheet is open. Saved like a settings sheet, and closed when its tile leaves.
     var volumeTileId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Lattice: the share whose viewers are listed, by its sharer's member id, ours included; closed when the share ends.
+    var viewersOfMemberId by rememberSaveable { mutableStateOf<String?>(null) }
+    val ownMemberId = current?.ownTile?.id?.memberId
+    val ownShareViewers = current?.takeIf { it.isScreenSharing }?.let { snapshot ->
+        ownMemberId?.let { snapshot.shareViewers[it] }.orEmpty().toCallShareViewers(snapshot.roomMembers, snapshot.ownTile?.userId)
+    }
     var isFullscreenChromeVisible by rememberSaveable { mutableStateOf(false) }
     // Lattice: the tile shown large with the others in a strip; saved and ended like fullscreen.
     var focusedTileId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -161,9 +167,15 @@ fun rememberElementCallScreenState(
         if (wasRinging && !isRinging) stageChrome.isLandscape?.let { applyStageChrome(ElementCallChromeVisibility.Event.StageAppeared(it)) }
         wasRinging = isRinging
     }
-    LaunchedEffect(tiles) {
-        if (volumeTileId != null && tiles.none { it.tileId == volumeTileId }) volumeTileId = null
-        if (fullscreenTileId != null && tiles.none { it.tileId == fullscreenTileId }) {
+    LaunchedEffect(tiles, ownShareViewers != null) {
+        if (volumeTileId != null && tiles.none { it.tileId == volumeTileId && !it.isUnwatchedShare }) volumeTileId = null
+        // Lattice: the list of viewers goes with its share, ours or a tile's.
+        val viewersOf = viewersOfMemberId
+        val isOwnShare = viewersOf == ownMemberId && ownShareViewers != null
+        val isTileShare = tiles.any { it.isScreenShare && it.memberId == viewersOf }
+        if (viewersOf != null && !isOwnShare && !isTileShare) viewersOfMemberId = null
+        // Lattice: a share not watched has no fullscreen: Stop watching there takes it back to the stage.
+        if (fullscreenTileId != null && tiles.none { it.tileId == fullscreenTileId && !it.isUnwatchedShare }) {
             fullscreenTileId = null
             isFullscreenChromeVisible = false
             applyStageChrome(ElementCallChromeVisibility.Event.FullscreenEnded(byDeparture = true))
@@ -234,7 +246,8 @@ fun rememberElementCallScreenState(
             is ElementCallScreenEvent.SetCameraResolution -> controller.setCameraResolution(event.resolution)
             is ElementCallScreenEvent.ShowTileVolume -> {
                 // Ours plays nothing here, and a callee still being rung is not a tile yet.
-                val tile = tiles.firstOrNull { it.tileId == event.tileId }
+                // Lattice: a share not watched plays nothing to set a volume for.
+                val tile = tiles.firstOrNull { it.tileId == event.tileId }?.takeUnless { it.isUnwatchedShare }
                 if (tile != null && !tile.isLocal && tile.ring == null) {
                     // The press was held, so it is not the first half of a tap on the chrome.
                     pendingTap.cancel()
@@ -242,6 +255,19 @@ fun rememberElementCallScreenState(
                 }
             }
             ElementCallScreenEvent.DismissTileVolume -> volumeTileId = null
+            is ElementCallScreenEvent.WatchShare -> controller.setWatching(event.memberId, watching = true)
+            is ElementCallScreenEvent.StopWatchingShare -> {
+                // From the long-press sheet too, which has nothing left to set once nothing is received.
+                if (tiles.any { it.tileId == volumeTileId && it.memberId == event.memberId }) volumeTileId = null
+                controller.setWatching(event.memberId, watching = false)
+            }
+            is ElementCallScreenEvent.ShowShareViewers -> {
+                // A tap on the eye, not the first half of a tap on the stage.
+                pendingTap.cancel()
+                viewersOfMemberId = event.memberId
+            }
+            ElementCallScreenEvent.DismissShareViewers -> viewersOfMemberId = null
+            is ElementCallScreenEvent.SetWatchStreamsAutomatically -> controller.setWatchStreamsAutomatically(event.automatic)
             is ElementCallScreenEvent.SetPlaybackVolume -> controller.setPlaybackVolume(event.source, event.volume)
             ElementCallScreenEvent.StartScreenShare -> {
                 settingsSheet = null
@@ -269,6 +295,8 @@ fun rememberElementCallScreenState(
             is ElementCallScreenEvent.ToggleFullscreen -> {
                 // The tap that began this double tap toggles nothing (014 R16).
                 pendingTap.cancel()
+                // Lattice: a share not watched has nothing to show fullscreen.
+                if (fullscreenTileId != event.tileId && tiles.any { it.tileId == event.tileId && it.isUnwatchedShare }) return
                 val isLeaving = fullscreenTileId == event.tileId
                 fullscreenTileId = if (isLeaving) null else event.tileId
                 // Hidden on entry (000 R8), and nothing to show on the way out.
@@ -401,6 +429,10 @@ fun rememberElementCallScreenState(
         videoCodecs = if (settingsSheet == ElementCallSettingsSheet.DEVELOPER_OPTIONS) videoCodecs.value else persistentListOf(),
         volumeTile = volumeTileId?.let { id -> tiles.firstOrNull { it.tileId == id && !it.isLocal } },
         isDeveloperModeEnabled = controller.isDeveloperModeEnabled,
+        ownShareViewers = ownShareViewers ?: persistentListOf(),
+        shownShareViewers = viewersOfMemberId?.let { memberId ->
+            if (memberId == ownMemberId) ownShareViewers else tiles.firstOrNull { it.isScreenShare && it.memberId == memberId }?.viewers
+        },
         eventSink = ::handleEvent,
     )
 }
@@ -431,6 +463,7 @@ internal fun ElementCallSnapshot.callTiles(): ImmutableList<CallTileData> {
     }
     val ranked = roster.order.map { ref ->
         ref.toCallTileData(roster.detail[ref.id], roomMembers, isFrontCamera = isFrontCamera, isMissingKeys = ref.id.memberId in membersMissingKeys)
+            .withWatching(watchedShares, shareViewers, roomMembers, ownUserId = ownTile?.userId)
     }
     return (listOfNotNull(own, connection.ringingCallee(roomMembers)) + ranked).showingHands(!isOneToOne).toImmutableList()
 }
@@ -502,6 +535,8 @@ private fun ElementCallSnapshot?.toState(
     videoCodecs: ImmutableList<MatrixRtcVideoCodec>,
     volumeTile: CallTileData?,
     isDeveloperModeEnabled: Boolean,
+    ownShareViewers: ImmutableList<CallShareViewer>,
+    shownShareViewers: ImmutableList<CallShareViewer>?,
     eventSink: (ElementCallScreenEvent) -> Unit,
 ) = ElementCallScreenState(
     connection = this?.connection ?: ElementCallConnection.RequestingPermission,
@@ -575,6 +610,10 @@ private fun ElementCallSnapshot?.toState(
     videoCodecs = videoCodecs,
     joiningFormat = this?.joiningFormat,
     isDeveloperModeEnabled = isDeveloperModeEnabled,
+    ownShareViewers = ownShareViewers,
+    // Over a live call only, like every sheet of the call.
+    shownShareViewers = shownShareViewers.takeIf { this?.connection == ElementCallConnection.Connected },
+    watchStreamsAutomatically = preferences.watchStreamsAutomatically,
     eventSink = eventSink,
 )
 

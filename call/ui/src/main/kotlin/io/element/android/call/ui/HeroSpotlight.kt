@@ -168,13 +168,18 @@ internal fun HeroSpotlight(
                 fit = fit,
                 showName = !isLandscape && !isFullscreen,
                 videoTransform = if (isFullscreen) zoom else VideoTransform.None,
+                onWatch = { state.eventSink(ElementCallScreenEvent.WatchShare(tile.memberId)) },
+                onStopWatching = { state.eventSink(ElementCallScreenEvent.StopWatchingShare(tile.memberId)) },
+                onShowViewers = { state.eventSink(ElementCallScreenEvent.ShowShareViewers(tile.memberId)) },
+                showsWatchControls = !isFullscreen || state.isFullscreenChromeVisible,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag(ElementCallTestTags.tile(tile.tileId))
                     .tileTapGestures(
                         onTap = onTap,
-                        onDoubleTap = { state.eventSink(ElementCallScreenEvent.ToggleFullscreen(tile.tileId)) },
-                        onLongPress = showVolume.takeUnless { tile.isLocal },
+                        // Lattice: a share not watched has nothing to show fullscreen, and plays nothing to set a volume for.
+                        onDoubleTap = { if (!tile.isUnwatchedShare) state.eventSink(ElementCallScreenEvent.ToggleFullscreen(tile.tileId)) },
+                        onLongPress = showVolume.takeUnless { tile.isLocal || tile.isUnwatchedShare },
                     )
                     .then(pictureInPictureSource),
             )

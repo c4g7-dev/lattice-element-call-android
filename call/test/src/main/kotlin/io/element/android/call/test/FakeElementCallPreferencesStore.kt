@@ -33,4 +33,5 @@ class FakeElementCallPreferencesStore(
     override var aloneTimeout: ElementCallAloneTimeout? = null,
     override var cameraResolution: MatrixRtcCameraResolution = MatrixRtcCameraResolution.DEFAULT,
     override var hasChosenScreenShare: Boolean = false,
+    override var watchStreamsAutomatically: Boolean = false,
 ) : ElementCallPreferencesStore

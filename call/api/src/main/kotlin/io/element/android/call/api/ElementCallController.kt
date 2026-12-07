@@ -165,6 +165,19 @@ interface ElementCallController {
     /** Lattice: whether the share button starts a share at once, with the kept options; set when the sheet's Start is used. */
     fun setScreenShareChosen(chosen: Boolean)
 
+    /**
+     * Lattice: Watch stream or Stop watching, for the screen share of [memberId]: its picture and its sound are received, or
+     * no longer. Stopping sticks for that share whatever the automatic rules say. Nothing for our own share, or a member
+     * not sharing.
+     */
+    fun setWatching(memberId: String, watching: Boolean)
+
+    /**
+     * Lattice: whether other people's shares are watched as they start, at once and in every later call. Turned on, the
+     * running shares not stopped by hand are watched; off changes nothing running.
+     */
+    fun setWatchStreamsAutomatically(automatic: Boolean)
+
     /** InterCom: how long a DM call waits alone from now on, a running wait included. Kept for the next calls. */
     fun setAloneTimeout(timeout: ElementCallAloneTimeout)
 

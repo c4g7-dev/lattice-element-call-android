@@ -91,6 +91,28 @@ internal fun ElementCallTileVolumeContent(
             color = ElementCallTheme.colors.textSecondary,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
+        // Lattice: a watched share can be let go from here as from its own chrome.
+        if (tile.isScreenShare && !tile.isUnwatchedShare) {
+            TextButton(
+                onClick = { state.eventSink(ElementCallScreenEvent.StopWatchingShare(tile.memberId)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ElementCallTestTags.TILE_VOLUME_STOP_WATCHING),
+            ) {
+                Icon(
+                    imageVector = ElementCallTheme.icons.visibilityOff,
+                    contentDescription = null,
+                    tint = ElementCallTheme.colors.textPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = stringResource(R.string.element_call_watch_stop),
+                    style = ElementCallTheme.typography.bodyLgMedium,
+                    color = ElementCallTheme.colors.textPrimary,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
         TextButton(
             onClick = { change(MatrixRtcPlaybackVolume.DEFAULT) },
             enabled = !volume.isDefault,
@@ -184,6 +206,19 @@ internal fun ElementCallTileVolumeContentPreview(@PreviewParameter(MatrixRtcPlay
             modifier = Modifier.background(ElementCallTheme.colors.bgSubtlePrimary),
         )
     }
+
+// Lattice: a watched share's, with Stop watching.
+@PreviewsDayNight
+@Composable
+internal fun ElementCallTileVolumeShareContentPreview() = ElementCallPreview {
+    val tile = aRemoteParticipant().personTile().toCallTileData(roomMembers = emptyMap(), isLocal = false, isFrontCamera = true)
+        .copy(streamKind = MatrixRtcStreamKind.SCREEN_SHARE)
+    ElementCallTileVolumeContent(
+        state = anElementCallScreenState(volumeTile = tile),
+        tile = tile,
+        modifier = Modifier.background(ElementCallTheme.colors.bgSubtlePrimary),
+    )
+}
 
 open class MatrixRtcPlaybackVolumePreviewParam : PreviewParameterProvider<MatrixRtcPlaybackVolume> {
     override val values: Sequence<MatrixRtcPlaybackVolume>

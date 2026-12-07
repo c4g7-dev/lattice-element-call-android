@@ -18,6 +18,7 @@ import io.element.android.call.api.rtc.MatrixRtcCallStatus
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
+import io.element.android.call.api.rtc.MatrixRtcDevice
 import io.element.android.call.api.rtc.MatrixRtcInterruptions
 import io.element.android.call.api.rtc.MatrixRtcLeaveReason
 import io.element.android.call.api.rtc.MatrixRtcLocalState
@@ -38,10 +39,12 @@ import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileRoster
+import io.element.android.call.api.rtc.MatrixRtcToDeviceMessage
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoConstraints
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
 import io.element.android.call.api.rtc.id.RoomId
+import io.element.android.call.api.rtc.id.UserId
 import io.element.android.call.api.rtc.windowed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -49,7 +52,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 
 class FakeMatrixRtcClient(
     private val roomResult: () -> Result<MatrixRtcRoom>? = { null },
@@ -227,6 +232,26 @@ class FakeMatrixRtcCall(
         if (status.value !is MatrixRtcCallStatus.Ended) status.value = MatrixRtcCallStatus.Ended(MatrixRtcCallEnd.Left)
         return Result.success(Unit)
     }
+
+    /** Lattice: our device as the members address it. */
+    override var ownDevice: MatrixRtcDevice? = MatrixRtcDevice(UserId("@me:example.org"), "MYDEVICE")
+
+    /** Lattice: every to-device message sent, in order. */
+    val sentToDevice = mutableListOf<SentToDevice>()
+
+    /** Lattice: what the test hands in as received; collected by whoever listens for its type. */
+    val receivedToDevice = MutableSharedFlow<Pair<String, MatrixRtcToDeviceMessage>>(extraBufferCapacity = 64)
+
+    override suspend fun sendToDevice(type: String, contentJson: String, recipients: List<MatrixRtcDevice>): Result<Unit> {
+        sentToDevice += SentToDevice(type, contentJson, recipients)
+        return Result.success(Unit)
+    }
+
+    override fun toDeviceMessages(type: String): Flow<MatrixRtcToDeviceMessage> =
+        receivedToDevice.filter { it.first == type }.map { it.second }
+
+    /** Lattice: one to-device message as [sendToDevice] was asked for it. */
+    data class SentToDevice(val type: String, val contentJson: String, val recipients: List<MatrixRtcDevice>)
 
     override fun close() = Unit
 }
@@ -490,6 +515,14 @@ class FakeMatrixRtcMediaSession(
     ): Result<Unit> {
         videoConstraints += MatrixRtcStreamRef(memberId, kind) to constraints
         return Result.success(Unit)
+    }
+
+    /** Lattice: the watched shares as last set, null before anything was. */
+    var watchedShares: Set<String>? = null
+        private set
+
+    override fun setWatchedShares(memberIds: Set<String>) {
+        watchedShares = memberIds
     }
 
     override suspend fun disconnect(): Result<Unit> {

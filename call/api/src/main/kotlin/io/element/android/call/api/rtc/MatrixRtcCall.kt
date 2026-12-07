@@ -9,7 +9,9 @@ package io.element.android.call.api.rtc
 
 import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.api.rtc.id.UserId
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Our participation in a call, as the core's `RtcCall`: one `(roomId, slotId)` pair, joined with
@@ -80,7 +82,46 @@ interface MatrixRtcCall : AutoCloseable {
      * fails the delayed leave or the membership's lifetime removes us (feature-hq 034 C10).
      */
     suspend fun leave(reason: MatrixRtcLeaveReason? = null): Result<Unit>
+
+    /**
+     * Lattice: this device as the other members address it, the user and the device of our membership; null where the call
+     * cannot say, which leaves the call without what is said over to-device messages.
+     */
+    val ownDevice: MatrixRtcDevice?
+        get() = null
+
+    /**
+     * Lattice: sends [contentJson] as a to-device message of [type], end-to-end encrypted, to [recipients]: devices of the
+     * call's members, never anyone else. One attempt; a device it did not reach is logged and not retried. An implementation
+     * that sends nothing succeeds.
+     */
+    suspend fun sendToDevice(type: String, contentJson: String, recipients: List<MatrixRtcDevice>): Result<Unit> = Result.success(Unit)
+
+    /**
+     * Lattice: the to-device messages of [type] this device receives while collected, encrypted or not: the caller decides
+     * what it accepts. None from an implementation that receives nothing.
+     */
+    fun toDeviceMessages(type: String): Flow<MatrixRtcToDeviceMessage> = emptyFlow()
 }
+
+/** Lattice: one device of a call's member, as a to-device message is addressed. */
+data class MatrixRtcDevice(
+    val userId: UserId,
+    val deviceId: String,
+)
+
+/**
+ * Lattice: a to-device message as it arrived.
+ *
+ * @property sender the user who sent it: for an encrypted message the one its encryption vouches for.
+ * @property contentJson its content, as JSON, decrypted.
+ * @property isEncrypted whether it came end-to-end encrypted, which is all that makes [sender] more than a claim.
+ */
+data class MatrixRtcToDeviceMessage(
+    val sender: String,
+    val contentJson: String,
+    val isEncrypted: Boolean,
+)
 
 /**
  * One MSC4143 membership of an RTC session, as the core sees it.

@@ -193,6 +193,15 @@ interface MatrixRtcMediaSession : AutoCloseable {
     ): Result<Unit>
 
     /**
+     * Lattice: the remote screen shares we watch, by their sharer's member id. Every other remote member's share is
+     * released, its picture and its sound, from before it starts: the SFU forwards nothing of it, its sound is not played,
+     * and [setVideoConstraints] for it is kept for when it is watched. Our own share is not concerned.
+     *
+     * Nothing is watched until this is called. An implementation that cannot release a share receives every one.
+     */
+    fun setWatchedShares(memberIds: Set<String>) {}
+
+    /**
      * Start capturing and publishing the microphone, [muted] deciding the state it is published in.
      *
      * Publishing an already-muted track is what a call joined muted needs: mute the publication

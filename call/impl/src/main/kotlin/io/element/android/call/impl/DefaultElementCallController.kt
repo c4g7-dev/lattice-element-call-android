@@ -20,6 +20,7 @@ import io.element.android.call.api.ElementCallOptions
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
 import io.element.android.call.api.ElementCallRoomContextProvider
+import io.element.android.call.api.ElementCallShareViewer
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.ElementCallVoiceSettings
@@ -37,12 +38,14 @@ import io.element.android.call.api.rtc.MatrixRtcCallStatus
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
+import io.element.android.call.api.rtc.MatrixRtcDevice
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
 import io.element.android.call.api.rtc.MatrixRtcGroupNotify
 import io.element.android.call.api.rtc.MatrixRtcInterruptions
 import io.element.android.call.api.rtc.MatrixRtcJoinException
 import io.element.android.call.api.rtc.MatrixRtcLeaveReason
 import io.element.android.call.api.rtc.MatrixRtcMediaSession
+import io.element.android.call.api.rtc.MatrixRtcMembership
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
 import io.element.android.call.api.rtc.MatrixRtcPlaybackVolume
@@ -57,6 +60,7 @@ import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcTileId
+import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoConstraints
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
@@ -73,6 +77,11 @@ import io.element.android.call.impl.audio.voiceCue
 import io.element.android.call.impl.connection.CallConnectionMeter
 import io.element.android.call.impl.connection.CallServerBudget
 import io.element.android.call.impl.connection.CallServerPinger
+import io.element.android.call.impl.util.runCatchingExceptions
+import io.element.android.call.impl.watch.WatchCoordinator
+import io.element.android.call.impl.watch.WatchDevice
+import io.element.android.call.impl.watch.WatchViewer
+import io.element.android.call.impl.watch.WatchingCodec
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
@@ -98,6 +107,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
@@ -348,6 +358,9 @@ internal class DefaultElementCallController(
 
     private var rtcRoom: MatrixRtcRoom? = null
     private var rtcCall: MatrixRtcCall? = null
+
+    /** Lattice: opt-in watching for the call, from the join; null between calls and until our own device is known. */
+    private val watchCoordinator = MutableStateFlow<WatchCoordinator?>(null)
 
     /**
      * Whether the call joins with the camera on: the host's ask, then the user's taps while joining, then the join's
@@ -694,6 +707,15 @@ internal class DefaultElementCallController(
 
     override fun setScreenShareChosen(chosen: Boolean) = storedPreferences.setScreenShareChosen(chosen)
 
+    override fun setWatching(memberId: String, watching: Boolean) {
+        val coordinator = watchCoordinator.value ?: return
+        Timber.i("ElementCall: ${if (watching) "watching" else "stopped watching"} the screen share of $memberId")
+        if (watching) coordinator.watch(memberId) else coordinator.stopWatching(memberId)
+    }
+
+    /** Lattice: the call follows the stored preference, see [followWatching]. */
+    override fun setWatchStreamsAutomatically(automatic: Boolean) = storedPreferences.setWatchStreamsAutomatically(automatic)
+
     override fun setAloneTimeout(timeout: ElementCallAloneTimeout) = storedPreferences.setAloneTimeout(timeout)
 
     override fun setPlaybackVolume(source: MatrixRtcPlaybackSource, volume: MatrixRtcPlaybackVolume) {
@@ -918,6 +940,8 @@ internal class DefaultElementCallController(
 
     /** What the call reports from the join on, media or not: its status and the audio route. */
     private fun CoroutineScope.startJoinObservers(rtcCall: MatrixRtcCall, attempt: ElementCallAnalyticsReporter) = launch(start = CoroutineStart.UNDISPATCHED) {
+        // Lattice: from the join, not from media: the others tell a member that appears what they watch within a second.
+        launch(start = CoroutineStart.UNDISPATCHED) { followWatching(rtcCall) }
         observeStatus(rtcCall, attempt)
         // Observed rather than echoed back from selectAudioDevice, because the route also changes
         // without us asking: a headset is unplugged, or the platform overrides the choice.
@@ -926,6 +950,79 @@ internal class DefaultElementCallController(
         }
         launch(start = CoroutineStart.UNDISPATCHED) {
             audioDeviceController.selectedDevice.collect { value -> updateState { it.copy(selectedAudioDevice = value) } }
+        }
+    }
+
+    /**
+     * Lattice: opt-in watching (spec-watching) for as long as the call runs: the members and the setting go in, and what
+     * is watched and who sees each share come out into the snapshot. The shares themselves come with media, see
+     * [followShares].
+     */
+    private suspend fun followWatching(rtcCall: MatrixRtcCall) {
+        coroutineScope {
+            val ownDevice = rtcCall.ownDevice?.let { WatchDevice(it.userId.value, it.deviceId) }
+                ?: rtcCall.members.map { members -> members.firstOrNull { it.memberId == rtcCall.memberId }?.watchDevice() }.filterNotNull().first()
+            val coordinator = WatchCoordinator(
+                roomId = rtcCall.roomId.value,
+                ownDevice = ownDevice,
+                scope = this,
+                clock = platform::elapsedRealtimeMs,
+                isAutomatic = preferences.value.watchStreamsAutomatically,
+                send = { contentJson, recipients ->
+                    val devices = recipients.map { MatrixRtcDevice(UserId(it.userId), it.deviceId) }
+                    rtcCall.sendToDevice(WatchingCodec.EVENT_TYPE, contentJson, devices).getOrThrow()
+                },
+            )
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                rtcCall.toDeviceMessages(WatchingCodec.EVENT_TYPE).collect { coordinator.receive(it.sender, it.contentJson, it.isEncrypted) }
+            }
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                rtcCall.members
+                    .map { members ->
+                        val (attested, unattested) = members.partition { it.deviceId != null }
+                        attested.mapNotNull { member -> member.watchDevice()?.let { member.memberId to it } }.toMap() to
+                            unattested.mapTo(mutableSetOf()) { it.memberId }
+                    }
+                    .distinctUntilChanged()
+                    .collect { (devices, withoutDevice) -> coordinator.setMembers(devices, withoutDevice) }
+            }
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                preferences.map { it.watchStreamsAutomatically }.distinctUntilChanged().collect { coordinator.setAutomatic(it) }
+            }
+            watchCoordinator.value = coordinator
+            try {
+                coordinator.outcome.collect { outcome ->
+                    updateState {
+                        it.copy(
+                            watchedShares = outcome.watchedShares.toImmutableSet(),
+                            shareViewers = outcome.viewers
+                                .mapValues { (_, viewers) -> viewers.mapNotNull { viewer -> viewer.toShareViewer() }.toImmutableList() }
+                                .toImmutableMap(),
+                        )
+                    }
+                }
+            } finally {
+                watchCoordinator.compareAndSet(coordinator, null)
+            }
+        }
+    }
+
+    /** Lattice: the shares, from the media session's roster, into opt-in watching, and what is watched back into the session. */
+    private suspend fun followShares(call: MatrixRtcMediaSession) {
+        coroutineScope {
+            val coordinator = watchCoordinator.filterNotNull().first()
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                val remoteSharers = call.tiles
+                    .map { roster ->
+                        roster.order
+                            .filter { it.id.kind == MatrixRtcTileKind.SCREEN_SHARE && it.id.memberId != call.localMemberId }
+                            .mapTo(mutableSetOf()) { it.id.memberId }
+                    }
+                    .distinctUntilChanged()
+                combine(remoteSharers, call.isScreenSharing) { sharers, isSharing -> sharers to isSharing }
+                    .collect { (sharers, isSharing) -> coordinator.setShares(sharers, ownSharerId = call.localMemberId.takeIf { isSharing }) }
+            }
+            coordinator.outcome.map { it.watchedShares }.distinctUntilChanged().collect { call.setWatchedShares(it) }
         }
     }
 
@@ -1105,6 +1202,7 @@ internal class DefaultElementCallController(
         if (options.aloneTimeout != null && isDirectCall) observe { followAlone(rtcCall) }
         observe { call.tiles.collect { value -> updateState { it.copy(roster = value) } } }
         observe { call.interruptions.collect { interruptionRecord.value = it } }
+        observe { followShares(call) }
         keySpells.clear()
         observe {
             // From both the tiles and the record: a change reaches the tiles first (C5), and a spell has to have begun by
@@ -1450,3 +1548,9 @@ private fun ElementCallPlatform.elapsedRealtimeAt(epochMs: Long): Long {
 }
 
 private fun ElementCallFailure.logText(): String = (this as? ElementCallFailure.Other)?.message ?: toString()
+
+/** Lattice: a member as opt-in watching names it; none without a device, which no message can be addressed to. */
+private fun MatrixRtcMembership.watchDevice(): WatchDevice? = deviceId?.let { WatchDevice(userId.value, it) }
+
+private fun WatchViewer.toShareViewer(): ElementCallShareViewer? =
+    runCatchingExceptions { ElementCallShareViewer(UserId(userId), isOlderApp = isOlderApp) }.getOrNull()

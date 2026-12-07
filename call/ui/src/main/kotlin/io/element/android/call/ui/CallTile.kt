@@ -90,6 +90,14 @@ fun CallTile(
     onVideoSizeChange: ((IntSize) -> Unit)? = null,
     /** The corner our own tile floats in, which a screen reader says (019 R26); null when it does not float. */
     floatingCorner: ElementCallOwnTileCorner? = null,
+    /** Lattice: Watch stream, on a remote share not watched; null where the tile does not offer it. */
+    onWatch: (() -> Unit)? = null,
+    /** Lattice: Stop watching, on a watched remote share; null where the tile does not offer it. */
+    onStopWatching: (() -> Unit)? = null,
+    /** Lattice: a share's eye and count, which lists who sees it; null where it opens nothing. */
+    onShowViewers: (() -> Unit)? = null,
+    /** Lattice: whether a share's eye and Stop watching are drawn: not while a fullscreen HUD is hidden. */
+    showsWatchControls: Boolean = true,
 ) {
     if (tile.ring != null) {
         RingingCallee(tile = tile, modifier = modifier)
@@ -156,6 +164,19 @@ fun CallTile(
                 onVideoSizeChange = onVideoSizeChange,
                 fit = fit,
             )
+        } else if (tile.isUnwatchedShare) {
+            // Lattice: nothing of it is received, so its sharer and the way to watch it rather than a picture.
+            // A small tile is too narrow for the eye's pill top left to stay clear of the words, so they keep below it.
+            val isCompact = appearance == CallTileAppearance.Grid || appearance == CallTileAppearance.Floating
+            UnwatchedShare(
+                tile = tile,
+                isCompact = isCompact,
+                onWatch = onWatch,
+                modifier = Modifier.padding(
+                    top = if (isCompact) UNWATCHED_CONTROLS_CLEARANCE else 0.dp,
+                    bottom = if (showName) nameInset + UNWATCHED_NAME_CLEARANCE else 0.dp,
+                ),
+            )
         } else {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 // One to one, the picture fills the screen and has no edge for the speaking ring.
@@ -212,6 +233,19 @@ fun CallTile(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     // Below the fullscreen HUD's top row, which may be up over it (009 R30).
+                    .padding(start = 6.dp, end = 6.dp, bottom = 6.dp, top = if (appearance == CallTileAppearance.Fullscreen) FULLSCREEN_CHROME_ROW else 6.dp),
+            )
+        }
+
+        // Lattice: where a share never has a hand, its eye and count, and Stop watching while it is watched.
+        if (tile.isScreenShare && !tile.isLocal && showsWatchControls) {
+            ShareWatchControls(
+                tile = tile,
+                isLarge = appearance != CallTileAppearance.Grid && appearance != CallTileAppearance.Floating,
+                onStopWatching = onStopWatching,
+                onShowViewers = onShowViewers,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
                     .padding(start = 6.dp, end = 6.dp, bottom = 6.dp, top = if (appearance == CallTileAppearance.Fullscreen) FULLSCREEN_CHROME_ROW else 6.dp),
             )
         }
@@ -434,6 +468,10 @@ private val RAISED_HAND_BADGE_SIZE = 28.dp
 
 /** The fullscreen HUD's top row: a 48dp button with 4dp around it. */
 private val FULLSCREEN_CHROME_ROW = 56.dp
+
+/** Lattice: the name pill's height and its margin, which an unwatched share's button stays above. */
+private val UNWATCHED_NAME_CLEARANCE = 30.dp
+private val UNWATCHED_CONTROLS_CLEARANCE = 30.dp
 
 @PreviewsDayNight
 @Composable

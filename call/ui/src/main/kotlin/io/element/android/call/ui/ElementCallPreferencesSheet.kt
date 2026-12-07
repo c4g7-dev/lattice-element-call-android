@@ -86,6 +86,16 @@ internal fun ElementCallPreferencesContent(state: ElementCallScreenState, modifi
                 testTag = ElementCallTestTags.PREFERENCES_EQUAL_GRID,
             )
         }
+        // Lattice: opt-in watching, off by default as on the desktop (spec-watching §2).
+        ElementCallSettingsSection(title = null) {
+            ElementCallSettingsToggle(
+                title = stringResource(R.string.element_call_preferences_watch_automatically),
+                description = stringResource(R.string.element_call_preferences_watch_automatically_description),
+                checked = state.watchStreamsAutomatically,
+                onCheckedChange = { state.eventSink(ElementCallScreenEvent.SetWatchStreamsAutomatically(it)) },
+                testTag = ElementCallTestTags.PREFERENCES_WATCH_AUTOMATICALLY,
+            )
+        }
         state.aloneTimeout?.let { chosen ->
             val labels = mapOf(
                 ElementCallAloneTimeout.THREE_MINUTES to stringResource(R.string.element_call_preferences_alone_minutes, "3"),
@@ -185,7 +195,7 @@ open class PreferencesElementCallScreenStatePreviewParam : PreviewParameterProvi
             anElementCallScreenState(showsReactions = false, playsReactionSounds = true),
             anElementCallScreenState(showsReactions = false, playsReactionSounds = false),
             anElementCallScreenState(stageLayout = ElementCallStageLayout.EQUAL_GRID),
-            // Lattice: the camera at 1080p.
-            anElementCallScreenState(cameraResolution = MatrixRtcCameraResolution.FULL_HD_1080P),
+            // Lattice: the camera at 1080p, and shares watched as they start.
+            anElementCallScreenState(cameraResolution = MatrixRtcCameraResolution.FULL_HD_1080P, watchStreamsAutomatically = true),
         )
 }

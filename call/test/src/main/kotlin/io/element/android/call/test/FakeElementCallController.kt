@@ -77,6 +77,9 @@ class FakeElementCallController(
     /** Every stream asked for, in order, so a test can see what a screen opened. */
     val videoFramesRequests = mutableListOf<MatrixRtcStreamRef>()
 
+    /** Lattice: every Watch stream (true) and Stop watching (false), by sharer member id, in order. */
+    val watchingCalls = mutableListOf<Pair<String, Boolean>>()
+
     /** Every share request, in order: a token to start, null to stop. */
     val screenShareTokens = mutableListOf<MatrixRtcScreenCaptureToken?>()
     val videoConstraints = mutableListOf<Pair<MatrixRtcStreamRef, MatrixRtcVideoConstraints>>()
@@ -189,6 +192,14 @@ class FakeElementCallController(
 
     override fun setScreenShareChosen(chosen: Boolean) {
         preferences.value = preferences.value.copy(hasChosenScreenShare = chosen)
+    }
+
+    override fun setWatching(memberId: String, watching: Boolean) {
+        watchingCalls += memberId to watching
+    }
+
+    override fun setWatchStreamsAutomatically(automatic: Boolean) {
+        preferences.value = preferences.value.copy(watchStreamsAutomatically = automatic)
     }
 
     override fun setStageLayout(layout: ElementCallStageLayout) {

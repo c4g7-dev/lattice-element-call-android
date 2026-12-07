@@ -74,6 +74,9 @@ data class ElementCallIcons(
     /** InterCom: the deafen button while hearing, and while deafened. */
     val deafenOff: ImageVector,
     val deafenOn: ImageVector,
+    /** Lattice: who sees a screen share, beside their number; and Stop watching, the eye struck through. */
+    val visibilityOn: ImageVector,
+    val visibilityOff: ImageVector,
 ) {
     companion object {
         /** The bundled defaults. Resolved in composition, as vector resources are. */
@@ -110,6 +113,8 @@ data class ElementCallIcons(
             spinner = ImageVector.vectorResource(R.drawable.ic_element_call_spinner),
             deafenOff = ImageVector.vectorResource(R.drawable.ic_element_call_headphones_solid),
             deafenOn = ImageVector.vectorResource(R.drawable.ic_element_call_intercom_headphones_off_solid),
+            visibilityOn = ImageVector.vectorResource(R.drawable.ic_element_call_visibility_on),
+            visibilityOff = ImageVector.vectorResource(R.drawable.ic_element_call_visibility_off),
         )
     }
 }

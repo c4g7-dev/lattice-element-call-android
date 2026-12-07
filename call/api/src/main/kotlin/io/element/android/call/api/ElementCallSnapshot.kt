@@ -16,6 +16,7 @@ import io.element.android.call.api.rtc.MatrixRtcReceiveStats
 import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcTile
+import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcTileRoster
 import io.element.android.call.api.rtc.id.UserId
@@ -208,6 +209,17 @@ data class ElementCallSnapshot(
      * sheet; null where it would not lower it, and before the call has media.
      */
     val screenShareServerLimitBps: Long? = null,
+    /**
+     * Lattice: the remote screen shares received here, by their sharer's member id. A remote share not in it is not
+     * watched: nothing of it is received, and its tile offers Watch stream. Our own share is never in it. Null where the
+     * call does not choose, which receives every share, as before opt-in watching.
+     */
+    val watchedShares: ImmutableSet<String>? = null,
+    /**
+     * Lattice: who sees each screen share, by its sharer's member id, ours included: every person watching it and every
+     * person on an older app, which receives every share, once each, sorted by user id. Empty for a share nobody sees.
+     */
+    val shareViewers: ImmutableMap<String, ImmutableList<ElementCallShareViewer>> = persistentMapOf(),
 ) {
     /**
      * Whether anybody in the call is sending a picture - a camera or a screen, ours or theirs.
@@ -224,7 +236,11 @@ data class ElementCallSnapshot(
      * the order in its window so the tiles most likely to carry video are in it.
      */
     val hasVideo: Boolean
-        get() = isCameraEnabled || roster.detail.values.any { it.hasVideo }
+        get() = isCameraEnabled || roster.detail.values.any { it.hasVideo && !isUnwatchedShare(it.id) }
+
+    /** Lattice: a remote share nobody here watches: nothing of it is received, so it has no picture to show. */
+    fun isUnwatchedShare(id: MatrixRtcTileId): Boolean =
+        id.kind == MatrixRtcTileKind.SCREEN_SHARE && watchedShares?.contains(id.memberId) == false
 
     /**
      * Two people, the other filling the stage: our tile and one remote person, and no remote screen share. Such
