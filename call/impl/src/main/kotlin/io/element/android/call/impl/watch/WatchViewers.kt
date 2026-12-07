@@ -48,7 +48,9 @@ internal class WatchViewers(private val ownDevice: WatchDevice, private val join
         (members.keys - remote).forEach { device -> departed[device] = Kept(members.getValue(device), now) }
         members.keys.retainAll(remote)
         for (device in appeared) {
-            val record = departed.remove(device)?.value ?: Record(firstSeenAt = maxOf(now, joinedAt))
+            // One that comes back keeps what it said; its silence, as the desktop counts it, starts again.
+            val since = maxOf(now, joinedAt)
+            val record = departed.remove(device)?.value?.copy(firstSeenAt = since) ?: Record(firstSeenAt = since)
             val kept = pending.remove(device)
             members[device] = if (kept != null) record.copy(speaks = true, watching = kept.value) else record
         }

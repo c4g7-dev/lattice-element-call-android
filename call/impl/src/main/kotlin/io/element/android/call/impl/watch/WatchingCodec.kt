@@ -60,23 +60,26 @@ internal object WatchingCodec {
     }.toString()
 
     /**
-     * The message, or null when it is not one for the call in [roomId]: not JSON, not an object, `v` not the integer 1, another
+     * The message, or null when it is not one for the call in [roomId]: not JSON, not an object, `v` not the number 1, another
      * room, or no device id of 1 to 255 characters. The watching array's entries past [MAX_ENTRIES] are ignored, and an entry
      * that does not name a user and a device is skipped rather than fatal. Whether it came encrypted the caller checks.
+     *
+     * Read exactly as Element Call on the desktop reads it (`src/state/watching/watchProtocol.ts`): `1.0` is the number 1 there
+     * too, and an id with a NUL in it is none.
      */
     fun decode(contentJson: String, roomId: String): WatchingMessage? {
         val content = runCatchingExceptions { json.parseToJsonElement(contentJson) }.getOrNull() as? JsonObject ?: return null
         val version = content["v"] as? JsonPrimitive ?: return null
-        if (version.isString || version.content != VERSION.toString()) return null
+        if (version.isString || version.content.toDoubleOrNull() != VERSION.toDouble()) return null
         if (content.string("room_id") != roomId) return null
-        val deviceId = content.string("device_id")?.takeIf { it.isValidDeviceId() } ?: return null
+        val deviceId = content.string("device_id")?.takeIf { it.isValidId() } ?: return null
         val entries = content["watching"] as? JsonArray ?: return null
         val watching = entries
             .take(MAX_ENTRIES)
             .mapNotNullTo(mutableSetOf()) { entry ->
                 val shared = entry as? JsonObject ?: return@mapNotNullTo null
-                val userId = shared.string("user_id")?.takeIf { it.startsWith("@") && it.length <= MAX_ID_LENGTH } ?: return@mapNotNullTo null
-                val sharedDeviceId = shared.string("device_id")?.takeIf { it.isValidDeviceId() } ?: return@mapNotNullTo null
+                val userId = shared.string("user_id")?.takeIf { it.startsWith("@") && it.isValidId() } ?: return@mapNotNullTo null
+                val sharedDeviceId = shared.string("device_id")?.takeIf { it.isValidId() } ?: return@mapNotNullTo null
                 WatchDevice(userId, sharedDeviceId)
             }
         return WatchingMessage(deviceId = deviceId, watching = watching)
@@ -84,5 +87,5 @@ internal object WatchingCodec {
 
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    private fun String.isValidDeviceId() = length in 1..MAX_ID_LENGTH
+    private fun String.isValidId() = length in 1..MAX_ID_LENGTH && '\u0000' !in this
 }

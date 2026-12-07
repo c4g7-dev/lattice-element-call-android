@@ -46,11 +46,12 @@ class WatchingCodecTest {
     }
 
     @Test
-    fun `v must be the integer 1`() {
+    fun `v must be the number 1, as the desktop reads it`() {
         assertThat(WatchingCodec.decode(message(v = "1"), room)).isNotNull()
+        assertThat(WatchingCodec.decode(message(v = "1.0"), room)).isNotNull()
         assertThat(WatchingCodec.decode(message(v = "2"), room)).isNull()
+        assertThat(WatchingCodec.decode(message(v = "1.5"), room)).isNull()
         assertThat(WatchingCodec.decode(message(v = "\"1\""), room)).isNull()
-        assertThat(WatchingCodec.decode(message(v = "1.0"), room)).isNull()
         assertThat(WatchingCodec.decode(message(v = "true"), room)).isNull()
         assertThat(WatchingCodec.decode(message(v = "null"), room)).isNull()
         assertThat(WatchingCodec.decode("""{"room_id":"$room","device_id":"D","watching":[]}""", room)).isNull()
@@ -67,6 +68,7 @@ class WatchingCodecTest {
         assertThat(WatchingCodec.decode(message(deviceId = "\"\""), room)).isNull()
         assertThat(WatchingCodec.decode(message(deviceId = "\"${"D".repeat(256)}\""), room)).isNull()
         assertThat(WatchingCodec.decode(message(deviceId = "7"), room)).isNull()
+        assertThat(WatchingCodec.decode(message(deviceId = "\"D\\u0000E\""), room)).isNull()
         assertThat(WatchingCodec.decode(message(deviceId = "\"${"D".repeat(255)}\""), room)?.deviceId).hasLength(255)
     }
 
@@ -96,6 +98,9 @@ class WatchingCodecTest {
             """{"user_id":42,"device_id":"X"}""",
             """{"user_id":"@carol:example.org","device_id":""}""",
             """{"user_id":"@carol:example.org"}""",
+            // A NUL in either id, as the desktop, whose keys it would break.
+            """{"user_id":"@carol:example.org","device_id":"C\u0000D"}""",
+            """{"user_id":"@carol\u0000:example.org","device_id":"CAROLDEVICE"}""",
             "\"@carol:example.org\"",
             "null",
             """{"user_id":"@bob:example.org","device_id":"BOBDEVICE","extra":true}""",

@@ -208,6 +208,18 @@ class WatchViewersTest {
     }
 
     @Test
+    fun `a silent member who comes back is given ten seconds again, as on the desktop`() {
+        viewers.setMembers(setOf(me, ada, ben), now = 0)
+        viewers.receive(ada, emptySet(), now = 0)
+        viewers.setMembers(setOf(me, ada), now = OLDER_APP_MS * 2)
+
+        viewers.setMembers(setOf(me, ada, ben), now = OLDER_APP_MS * 2 + 1_000)
+
+        assertThat(viewers.viewersOf(ada, isWatchedHere = false, now = OLDER_APP_MS * 2 + 1_000)).isEmpty()
+        assertThat(viewers.viewersOf(ada, isWatchedHere = false, now = OLDER_APP_MS * 3 + 1_000)).hasSize(1)
+    }
+
+    @Test
     fun `a member who comes back after 30 seconds starts afresh`() {
         viewers.setMembers(setOf(me, ada, ben), now = 0)
         viewers.receive(ada, emptySet(), now = 0)
