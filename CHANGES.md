@@ -14,6 +14,21 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 _Nothing yet._
 
+## 0.1.2-intercom.13 - 2026-12-07
+
+- Opt-in watching of screen shares (InterCom spec-watching, version 1), as on the desktop.
+- `ElementCallController` gains `setWatching` and `setWatchStreamsAutomatically`, with no defaults.
+- `ElementCallSnapshot` gains `watchedShares` (null where the call does not choose, which watches every share, as before),
+  `shareViewers` and `isUnwatchedShare`; `ElementCallShareViewer` is new.
+- `ElementCallPreferences` and `ElementCallPreferencesStore` gain `watchStreamsAutomatically`, off, with defaults.
+- `MatrixRtcCall` gains `ownDevice`, `sendToDevice` and `toDeviceMessages` (`MatrixRtcDevice`, `MatrixRtcToDeviceMessage`),
+  and `MatrixRtcMediaSession` gains `setWatchedShares`, all with defaults that do nothing. The Rust implementations send
+  and receive over the host's `MatrixBackend`, which must encrypt `sendToDeviceMessage` and report encryption on what it
+  delivers, as Element X's does.
+- `CallTile` gains `onWatch`, `onStopWatching`, `onShowViewers` and `showsWatchControls`, and `CallTileData`
+  `isUnwatchedShare` and `viewers`, all with defaults; `ElementCallScreenState` gains `ownShareViewers`,
+  `shownShareViewers` and `watchStreamsAutomatically`, and `ElementCallScreenEvent` five events.
+
 ## 0.1.2-intercom.12 - 2026-12-07
 
 - `CallTile` gains `nameInset`, with a default: how far above its bottom edge the name sits.

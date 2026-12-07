@@ -9,7 +9,7 @@
 ## InterCom changes
 
 Branch `intercom`, based on the upstream tag `v0.1.2`; versions are `<upstream version>-intercom.<n>`. The artifacts
-are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.12`
+are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.13`
 into `~/.m2`, where the InterCom fork of Element X Android resolves them.
 
 The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.5`
@@ -112,6 +112,15 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   stage wider than a 16:9 spotlight by a column's width or more (a tablet, split screen), the spotlight keeps 16:9, the
   column takes more columns while there is room, and the two are centred together with the usual gap, as on the
   desktop. The chrome fades in and out instead of sliding, and nothing on the stage moves when it does.
+- **Opt-in watching of screen shares, and who is watching.** Another person's share is not received until Watch stream:
+  its tile shows the sharer's avatar, "{name} is streaming" and the button, and the share's picture and sound are set to
+  released from before it starts, so the SFU forwards nothing of it. A watched share has Stop watching on its tile and
+  in its long-press sheet. One to one, and with Watch streams automatically on (the Preferences sheet, off by default), a
+  share is watched as it starts. Each share carries an eye and the number of people who see it, our own in the "You're
+  sharing your screen" banner; a tap lists them, older apps that receive every share marked as such. What each device
+  watches is told to the call's other devices in an encrypted to-device message, `io.intercom.watching`, the same as the
+  desktop's (InterCom spec-watching). A share whose sharer has no device anything vouches for (an MSC membership that did
+  not come encrypted) cannot be named in it, so it is received as before unless stopped, and counts nobody.
 
 ### The core
 
