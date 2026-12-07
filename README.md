@@ -167,7 +167,9 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   named `screen:2` or `screen:3` is `FfiStreamKind.SCREEN_SHARE2` or `SCREEN_SHARE3`, its sound (`screen_audio:2`,
   `screen_audio:3`) `SCREEN_SHARE_AUDIO2` or `SCREEN_SHARE_AUDIO3`, each subscribed, constrained and removed on its
   own, and drawn as `FfiTileKind.SCREEN_SHARE2` or `SCREEN_SHARE3` after the member's first share. Any other name is the
-  first share, as before; the new kinds come last in each enum (from `0.5.0-intercom.6`).
+  first share, as before; the new kinds come last in each enum. As the desktop does, a share numbered above 3 is ignored,
+  and of two publications of one member under one share number only the first is kept: the other is not subscribed and
+  has no tile and no sound (from `0.5.0-intercom.6`).
 - Built for arm64-v8a only, on a developer's machine with Rust 1.100 (stable), not by upstream's release workflow.
   From `0.5.0-intercom.2` the library has a soname and names no directory of that machine; the code is the same.
   Its exported symbols are those of the 0.5.0 library plus the metadata of the one new record.
