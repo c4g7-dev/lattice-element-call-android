@@ -29,7 +29,9 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.dp
 import io.element.android.call.api.ElementCallAloneTimeout
+import io.element.android.call.api.ElementCallInputMode
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.ui.preview.ElementCallPreview
 import io.element.android.call.ui.preview.PreviewsDayNight
@@ -38,7 +40,7 @@ import kotlinx.collections.immutable.toImmutableList
 
 /**
  * The call's Preferences, what every user can change (feature-hq 043 R9): Reactions, Sound effects and About. Developer
- * options has a sheet of its own.
+ * options has a sheet of its own. Lattice: and the voice settings.
  */
 @Composable
 internal fun ElementCallPreferencesSheet(state: ElementCallScreenState) {
@@ -127,6 +129,12 @@ internal fun ElementCallPreferencesContent(state: ElementCallScreenState, modifi
             testTag = ElementCallTestTags::preferencesCameraResolution,
             onSelect = { state.eventSink(ElementCallScreenEvent.SetCameraResolution(it)) },
         )
+        // Lattice: voice activity or push to talk, and noise suppression, as the desktop's Audio settings.
+        ElementCallVoiceSettings(
+            input = state.voiceInput,
+            voiceMeter = state.voiceMeter,
+            onChange = { state.eventSink(ElementCallScreenEvent.SetVoiceInput(it)) },
+        )
         ElementCallSettingsSection(stringResource(R.string.element_call_preferences_sound_effects)) {
             SoundEffectsVolumeRow(
                 volume = state.soundEffectsVolume,
@@ -197,5 +205,7 @@ open class PreferencesElementCallScreenStatePreviewParam : PreviewParameterProvi
             anElementCallScreenState(stageLayout = ElementCallStageLayout.EQUAL_GRID),
             // Lattice: the camera at 1080p, and shares watched as they start.
             anElementCallScreenState(cameraResolution = MatrixRtcCameraResolution.FULL_HD_1080P, watchStreamsAutomatically = true),
+            // Lattice: push to talk, its key and release delay in place of the sensitivity.
+            anElementCallScreenState(voiceInput = ElementCallVoiceInput.DEFAULT.copy(mode = ElementCallInputMode.PUSH_TO_TALK)),
         )
 }

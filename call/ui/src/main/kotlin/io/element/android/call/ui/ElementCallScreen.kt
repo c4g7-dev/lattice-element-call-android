@@ -48,6 +48,8 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -155,7 +157,14 @@ fun ElementCallScreen(
             // R43), so the stage is told how much of its bottom the bar covers and scrolls its last
             // row clear of it (R44). Lattice: and keeps what it shows clear of it, shown or not.
             val bottomInset = LocalCallStageTestHooks.current?.bottomInset ?: WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
-            val controlsClearance = CONTROLS_HEIGHT + bottomInset
+            // Lattice: push to talk's button stacks over the control bar upright, and sits beside it sideways.
+            val pushToTalkPlace = when {
+                !state.showsPushToTalkButton -> null
+                isLandscape -> PushToTalkPlace.BESIDE
+                else -> PushToTalkPlace.ABOVE
+            }
+            val pushToTalkHeight = if (pushToTalkPlace == PushToTalkPlace.ABOVE) BAR_VERTICAL_PADDING + PUSH_TO_TALK_HEIGHT else 0.dp
+            val controlsClearance = CONTROLS_HEIGHT + pushToTalkHeight + bottomInset
             // The stage has the same bounds in every arrangement, fullscreen included, and the chrome
             // floats over it: a stage that moved or resized when a tile went fullscreen would take the
             // whole grid with it on the first frame of the move (spec 000 R7). Held upright, the top
@@ -187,7 +196,16 @@ fun ElementCallScreen(
                                 onLower = { state.eventSink(ElementCallScreenEvent.ToggleRaisedHand) },
                             )
                         }
-                        CallControlsBar(state)
+                        if (pushToTalkPlace == PushToTalkPlace.ABOVE) {
+                            StatePushToTalkButton(
+                                state = state,
+                                modifier = Modifier
+                                    .padding(top = BAR_VERTICAL_PADDING, start = 24.dp, end = 24.dp)
+                                    .widthIn(max = PUSH_TO_TALK_MAX_WIDTH)
+                                    .fillMaxWidth(),
+                            )
+                        }
+                        CallControlsBar(state = state, pushToTalkBeside = pushToTalkPlace == PushToTalkPlace.BESIDE)
                     }
                 }
             }
@@ -685,13 +703,27 @@ private fun ConnectingPlaceholder(state: ElementCallScreenState) {
 private fun CallControlsBar(
     state: ElementCallScreenState,
     modifier: Modifier = Modifier,
+    pushToTalkBeside: Boolean = false,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = BAR_VERTICAL_PADDING)
             // The bar is the pill alone, so a drag beside it reaches the stage under it.
-            .wrapContentWidth(Alignment.CenterHorizontally)
+            .wrapContentWidth(Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(PUSH_TO_TALK_GAP),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CallControlsPill(state)
+        // Lattice: sideways, push to talk's button beside the pill, where the right thumb is.
+        if (pushToTalkBeside) StatePushToTalkButton(state = state, modifier = Modifier.width(PUSH_TO_TALK_SIDE_WIDTH))
+    }
+}
+
+@Composable
+private fun CallControlsPill(state: ElementCallScreenState) {
+    Row(
+        modifier = Modifier
             // A drag that starts on the bar does not scroll the grid it floats over (spec 003 R45):
             // a state that reports every delta consumed leaves nothing for the stage's scrollable.
             .scrollable(rememberScrollableState { it }, Orientation.Vertical)
@@ -753,6 +785,19 @@ private fun CallControlsBar(
             tint = ElementCallTheme.colors.onOverlay,
         )
     }
+}
+
+/** Lattice: where push to talk's button goes, when it is shown. */
+private enum class PushToTalkPlace { ABOVE, BESIDE }
+
+/** Lattice: push to talk's button, as the call has it. */
+@Composable
+private fun StatePushToTalkButton(state: ElementCallScreenState, modifier: Modifier = Modifier) {
+    PushToTalkButton(
+        look = PushToTalkButtonLook.of(state),
+        onHeldChange = { state.eventSink(ElementCallScreenEvent.SetPushToTalkHeld(it)) },
+        modifier = modifier,
+    )
 }
 
 /**
@@ -991,6 +1036,9 @@ private val BUTTON_GAP = 8.dp
 
 /** Between the pill's edge and the buttons. */
 private val PILL_PADDING = 8.dp
+
+/** Lattice: between the control bar's pill and push to talk's button beside it. */
+private val PUSH_TO_TALK_GAP = 12.dp
 
 /** Above and below the pill. */
 private val BAR_VERTICAL_PADDING = 14.dp

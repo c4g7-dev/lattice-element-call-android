@@ -110,6 +110,16 @@ data class ElementCallSnapshot(
      */
     val isDeafened: Boolean = false,
     /**
+     * Lattice: push to talk is held, or let go less than its release delay ago, with the microphone on and the user not
+     * deafened: the hold-to-talk button shows it. Always false in voice activity.
+     */
+    val isPushToTalkTransmitting: Boolean = false,
+    /**
+     * Lattice: whether the voice gate lets our voice through now (voice activity heard, or push to talk held). [ownTile]'s
+     * speaking flag follows it: while the gate sends silence we are not shown speaking, here or to the others.
+     */
+    val isVoiceGateOpen: Boolean = false,
+    /**
      * InterCom: when the call will be left because we are alone in it, on the `SystemClock.elapsedRealtime()` clock,
      * or null while somebody else is here. Only in a DM call, with `ElementCallOptions.aloneTimeout` set. Moved on
      * by [ElementCallController.stayInCall].

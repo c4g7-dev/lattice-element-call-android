@@ -30,6 +30,13 @@ class CallSoundEffectAssetsTest {
         assertThat(sha256("element_call_intercom_undeafen.ogg")).isEqualTo("a680e5e2d625cda49283df13693fe3a0d094eb93c225dc8de2a161db2576491e")
     }
 
+    /** Lattice: rendered by `tools/sounds/make_ptt_sounds.py` from the desktop's `PUSH_TO_TALK_SOUND`. */
+    @Test
+    fun `the push to talk sounds are the desktop's glides`() {
+        assertThat(sha256("element_call_lattice_ptt_on.wav")).isEqualTo("ade50f3804a8c3947a0007a1e4aae8b8f3ba4dc92cb30fb296ec7c053f1e1ef7")
+        assertThat(sha256("element_call_lattice_ptt_off.wav")).isEqualTo("bee0ab49e01db21433d5dd981b52d5f8d9f111a1d84b58a469d23017fd5179dd")
+    }
+
     @Test
     fun `the raised hand sound is web's`() {
         assertThat(sha256("element_call_raise_hand.mp3")).isEqualTo("0601948ad6e4937cc6bca126f0decb2218037f39f6f7dc99cee359efdb66212b")

@@ -7,9 +7,14 @@
 
 package io.element.android.call.impl
 
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.rtc.MatrixRtcReactionKind
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import io.element.android.call.impl.audio.CallSoundEffectRenderer
 import io.element.android.call.impl.audio.FakeCallSoundEffectRenderer
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlin.time.Duration
 
 internal class FakeElementCallPlatform(
@@ -71,4 +76,14 @@ internal class FakeElementCallPlatform(
     override fun reactionSpread(): Duration = reactionSpread
 
     override fun reactionCatalogue(): List<MatrixRtcReactionKind> = reactionCatalogue
+
+    /** Lattice: what the meter outside a call reads, set by a test. */
+    val voiceMeterReadings = MutableStateFlow<MatrixRtcVoiceMeter?>(null)
+
+    /** Lattice: the settings the meter outside a call was last processed with. */
+    var voiceMeterInput: ElementCallVoiceInput? = null
+        private set
+
+    override fun voiceMeter(inputs: Flow<ElementCallVoiceInput>): Flow<MatrixRtcVoiceMeter?> =
+        combine(inputs, voiceMeterReadings) { input, reading -> reading.also { voiceMeterInput = input } }
 }

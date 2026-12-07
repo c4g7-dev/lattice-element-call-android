@@ -18,6 +18,15 @@ another product. `CallSoundEffectAssetsTest` holds their hashes too.
 | `element_call_intercom_deafen.ogg` | intercom-element-web `apps/web/res/media/intercom/deafen.ogg` | `28b72917fab79dc3121797d2a77ffc7a5d3fc56385ee913922f63d881fa74996` |
 | `element_call_intercom_undeafen.ogg` | intercom-element-web `apps/web/res/media/intercom/undeafen.ogg` | `a680e5e2d625cda49283df13693fe3a0d094eb93c225dc8de2a161db2576491e` |
 
+Lattice's push to talk sounds are the desktop's two glides of a sine (`PUSH_TO_TALK_SOUND` in the Element Call fork's
+`src/voice/pushToTalkSounds.ts`, played there by Web Audio): up from 640 to 960 Hz in 55 ms when the microphone opens, down
+from 820 to 520 Hz in 60 ms when it closes. `tools/sounds/make_ptt_sounds.py` renders the same graph to 48 kHz WAV.
+
+| File in `call/impl/src/main/res/raw/` | Source | SHA-256 |
+| :--- | :--- | :--- |
+| `element_call_lattice_ptt_on.wav` | `tools/sounds/make_ptt_sounds.py` | `ade50f3804a8c3947a0007a1e4aae8b8f3ba4dc92cb30fb296ec7c053f1e1ef7` |
+| `element_call_lattice_ptt_off.wav` | `tools/sounds/make_ptt_sounds.py` | `bee0ab49e01db21433d5dd981b52d5f8d9f111a1d84b58a469d23017fd5179dd` |
+
 Element Call's own join, leave and ringback sounds (`element_call_join_call.mp3`, `element_call_left_call.mp3`,
 `element_call_ringtone.mp3`) are no longer in the library.
 

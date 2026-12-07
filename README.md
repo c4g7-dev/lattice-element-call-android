@@ -9,7 +9,7 @@
 ## InterCom changes
 
 Branch `intercom`, based on the upstream tag `v0.1.2`; versions are `<upstream version>-intercom.<n>`. The artifacts
-are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.13`
+are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.14`
 into `~/.m2`, where the InterCom fork of Element X Android resolves them.
 
 The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.5`
@@ -121,6 +121,16 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   watches is told to the call's other devices in an encrypted to-device message, `io.intercom.watching`, the same as the
   desktop's (InterCom spec-watching). A share whose sharer has no device anything vouches for (an MSC membership that did
   not come encrypted) cannot be named in it, so it is received as before unless stopped, and counts nobody.
+- **Voice activity or push to talk, and noise suppression.** The desktop's voice gate to the number (`VoiceGate`, from its
+  `src/voice/gate.ts`): each 10 ms frame is let through while its level reaches the threshold and for 220 ms after,
+  faded in over 2 ms and out over 40 ms, and is digital silence otherwise, so the server's speaking detection, and the
+  ring round our tile, follow the gate. The threshold is automatic (14 dB over the room's noise, within -70 to -26 dB)
+  or set on a level meter, -100 to 0 dB, default -50. Push to talk holds the microphone open while Talk is held on the
+  call screen, or a volume key chosen for it while the call screen is in front, and for the release delay after (200 ms,
+  up to a second), never while muted or deafened, with the desktop's two sounds. Noise suppression is Off or Standard,
+  the phone's own for calls (`NoiseSuppressor` on the capture); echo cancellation and gain control are in Developer
+  options. The desktop's Strong (RNNoise) is not offered, as the desktop does where it cannot run. All in the
+  Preferences sheet, and in the host's settings through the controller.
 
 ### The core
 

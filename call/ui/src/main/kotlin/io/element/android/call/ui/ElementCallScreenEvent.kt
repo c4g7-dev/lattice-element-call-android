@@ -9,6 +9,7 @@ package io.element.android.call.ui
 
 import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.ElementCallWindowRect
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
@@ -75,6 +76,12 @@ sealed interface ElementCallScreenEvent {
 
     /** Lattice: the size the camera is sent at, from the next join. */
     data class SetCameraResolution(val resolution: MatrixRtcCameraResolution) : ElementCallScreenEvent
+
+    /** Lattice: the voice settings, as the Preferences sheet and the Developer options change them. */
+    data class SetVoiceInput(val input: ElementCallVoiceInput) : ElementCallScreenEvent
+
+    /** Lattice: the hold-to-talk button pressed or let go. */
+    data class SetPushToTalkHeld(val held: Boolean) : ElementCallScreenEvent
 
     /** The share sheet's Start: on to the system's capture dialog. */
     data object StartScreenShare : ElementCallScreenEvent

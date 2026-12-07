@@ -11,6 +11,9 @@ import android.annotation.SuppressLint
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import io.element.android.call.api.rtc.MatrixRtcAudioLevel
+import io.element.android.call.api.rtc.MatrixRtcInputProcessing
+import io.element.android.call.api.rtc.MatrixRtcVoiceGate
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import io.element.android.call.impl.util.runCatchingExceptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -33,15 +36,39 @@ import android.media.AudioFormat as AndroidAudioFormat
  *
  * Muting stops frames being handed over rather than publishing silence, so a muted microphone
  * costs no bandwidth. The [AudioRecord] keeps running so unmuting is instant.
+ *
+ * Lattice: each frame goes through the [VoiceGate] on its way, which sends it as it is, or as digital silence while voice
+ * activity hears nothing or push to talk is not held; and the phone's noise suppression, echo cancellation and gain control
+ * are switched on the capture as [setInputProcessing] says.
  */
 internal class AudioCapture(
     private val scope: CoroutineScope,
     onLevel: (MatrixRtcAudioLevel) -> Unit = {},
+    /** Lattice: the gate's meter, every [VoiceGate.METER_INTERVAL_MS], from the capture's thread. */
+    private val onVoiceMeter: (MatrixRtcVoiceMeter) -> Unit = {},
+    /** Lattice: whether the voice goes out, on every change, from the capture's thread; false while muted. */
+    private val onVoiceGateOpen: (Boolean) -> Unit = {},
 ) {
     private val muted = AtomicBoolean(false)
     private val testTone = AtomicBoolean(false)
     private var recorder: Recorder? = null
     private val meter = AudioLevelMeter(label = "out", onLevel = onLevel)
+    private val gate = VoiceGate()
+
+    @Volatile
+    private var inputProcessing = MatrixRtcInputProcessing.DEFAULT
+    private var effects: InputEffects? = null
+
+    /** Lattice: from the next frame. */
+    fun setVoiceGate(params: MatrixRtcVoiceGate) {
+        gate.setParams(params)
+    }
+
+    /** Lattice: at once on a running capture, and on the next one. */
+    fun setInputProcessing(processing: MatrixRtcInputProcessing) {
+        inputProcessing = processing
+        effects?.switchTo(processing)
+    }
 
     /** Phase of the test tone, carried across frames so the sine does not click at frame edges. */
     private var tonePhase = 0.0
@@ -91,6 +118,12 @@ internal class AudioCapture(
             return
         }
         val newRecorder = Recorder(record)
+        // Lattice: switched before the first frame, so none goes out processed otherwise than asked.
+        val newEffects = InputEffects(record.audioSessionId)
+        newEffects.switchTo(inputProcessing)
+        effects = newEffects
+        framesSinceVoiceMeter = 0
+        wasGateOpen = null
         newRecorder.startRecording()
 
         // On a thread of its own at audio priority, see audioDispatcher. Capture had the milder half
@@ -138,7 +171,11 @@ internal class AudioCapture(
                 // is exactly the question a silent call raises. The meter reads the bytes directly;
                 // `samples` remains only because the tone generator needs to write shorts.
                 meter.onFrame(frame)
-                if (muted.get()) continue
+                val isMuted = muted.get()
+                // Lattice: the gate, after the meter (which tells the microphone is alive whatever the gate does) and before the
+                // mute, so that the noise it follows is known on unmuting.
+                gateFrame(frame, isToneEnabled = isToneEnabled, isMuted = isMuted)
+                if (isMuted) continue
 
                 track.captureAudio(
                     FfiAudioFrame(
@@ -159,6 +196,25 @@ internal class AudioCapture(
         recorder = newRecorder
     }
 
+    /** Lattice: frames since the gate's meter was last read, and what [onVoiceGateOpen] last said. The capture thread's alone. */
+    private var framesSinceVoiceMeter = 0
+    private var wasGateOpen: Boolean? = null
+
+    /** Lattice: gates [frame] in place, and says what the meter and the gate's state are. The tone is a diagnosis, sent as it is. */
+    private fun gateFrame(frame: ByteArray, isToneEnabled: Boolean, isMuted: Boolean) {
+        if (!isToneEnabled) gate.process(frame)
+        if (++framesSinceVoiceMeter * AudioFormat.FRAME_DURATION_MS >= VoiceGate.METER_INTERVAL_MS) {
+            framesSinceVoiceMeter = 0
+            // Green only for what is heard: nothing is, while muted.
+            gate.takeMeter().let { onVoiceMeter(if (isMuted) it.copy(isOpen = false) else it) }
+        }
+        val isGateOpen = !isMuted && (isToneEnabled || gate.isOpen)
+        if (isGateOpen != wasGateOpen) {
+            wasGateOpen = isGateOpen
+            onVoiceGateOpen(isGateOpen)
+        }
+    }
+
     /**
      * Overwrite a frame with a sine wave. The [AudioRecord] read still paces the loop, so the tone
      * comes out at the same rate as real capture would.
@@ -175,6 +231,9 @@ internal class AudioCapture(
     fun stop() {
         recorder?.release()
         recorder = null
+        effects?.release()
+        effects = null
+        onVoiceGateOpen(false)
     }
 
     /**

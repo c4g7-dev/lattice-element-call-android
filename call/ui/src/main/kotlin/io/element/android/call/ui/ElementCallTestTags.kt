@@ -8,6 +8,9 @@
 package io.element.android.call.ui
 
 import io.element.android.call.api.ElementCallAloneTimeout
+import io.element.android.call.api.ElementCallInputMode
+import io.element.android.call.api.ElementCallNoiseSuppression
+import io.element.android.call.api.ElementCallPushToTalkKey
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
 import io.element.android.call.api.rtc.MatrixRtcScreenSharePreset
@@ -94,6 +97,21 @@ object ElementCallTestTags {
 
     /** Lattice: opt-in watching of screen shares. */
     const val PREFERENCES_WATCH_AUTOMATICALLY = "element_call_preferences_watch_automatically"
+
+    // Lattice: voice activity or push to talk.
+    fun preferencesInputMode(mode: ElementCallInputMode): String = "element_call_preferences_input_mode_${mode.name.lowercase()}"
+    const val PREFERENCES_AUTO_SENSITIVITY = "element_call_preferences_auto_sensitivity"
+    const val PREFERENCES_VOICE_METER = "element_call_preferences_voice_meter"
+    const val PREFERENCES_VOICE_THRESHOLD = "element_call_preferences_voice_threshold"
+    const val PREFERENCES_SENSITIVITY = "element_call_preferences_sensitivity"
+    fun preferencesPushToTalkKey(key: ElementCallPushToTalkKey): String = "element_call_preferences_push_to_talk_key_${key.name.lowercase()}"
+    const val PREFERENCES_RELEASE_DELAY = "element_call_preferences_release_delay"
+    const val PREFERENCES_PUSH_TO_TALK_SOUNDS = "element_call_preferences_push_to_talk_sounds"
+    fun preferencesNoiseSuppression(noiseSuppression: ElementCallNoiseSuppression): String =
+        "element_call_preferences_noise_suppression_${noiseSuppression.name.lowercase()}"
+    const val DEVELOPER_OPTIONS_ECHO_CANCELLATION = "element_call_developer_options_echo_cancellation"
+    const val DEVELOPER_OPTIONS_AUTO_GAIN_CONTROL = "element_call_developer_options_auto_gain_control"
+    const val PUSH_TO_TALK = "element_call_push_to_talk"
     const val SHARE_VIEWERS_SHEET = "element_call_share_viewers_sheet"
     const val OWN_SHARE_VIEWERS = "element_call_own_share_viewers"
     const val TILE_VOLUME_STOP_WATCHING = "element_call_tile_volume_stop_watching"

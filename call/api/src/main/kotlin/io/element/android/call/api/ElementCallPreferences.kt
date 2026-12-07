@@ -54,6 +54,11 @@ data class ElementCallPreferences(
      * stream; one to one, the other person's screen is shown whatever this says.
      */
     val watchStreamsAutomatically: Boolean = false,
+    /**
+     * Lattice: voice activity or push to talk, the sensitivity, push to talk's key, delay and sounds, and the phone's noise
+     * suppression, echo cancellation and gain control, as the desktop's voice settings. Applied at once to a running call.
+     */
+    val voiceInput: ElementCallVoiceInput = ElementCallVoiceInput.DEFAULT,
 ) {
     companion object {
         /**
@@ -154,6 +159,11 @@ interface ElementCallPreferencesStore {
     /** Lattice: whether shares are watched as they start. An implementation that keeps nothing waits for Watch stream. */
     var watchStreamsAutomatically: Boolean
         get() = false
+        set(value) = Unit
+
+    /** Lattice: how the microphone is sent. An implementation that keeps nothing has the desktop's defaults: voice activity, automatic. */
+    var voiceInput: ElementCallVoiceInput
+        get() = ElementCallVoiceInput.DEFAULT
         set(value) = Unit
 }
 

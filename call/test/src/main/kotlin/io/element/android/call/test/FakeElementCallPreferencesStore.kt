@@ -11,6 +11,7 @@ import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
@@ -34,4 +35,5 @@ class FakeElementCallPreferencesStore(
     override var cameraResolution: MatrixRtcCameraResolution = MatrixRtcCameraResolution.DEFAULT,
     override var hasChosenScreenShare: Boolean = false,
     override var watchStreamsAutomatically: Boolean = false,
+    override var voiceInput: ElementCallVoiceInput = ElementCallVoiceInput.DEFAULT,
 ) : ElementCallPreferencesStore

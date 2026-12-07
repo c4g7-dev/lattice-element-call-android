@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import io.element.android.call.api.ElementCallConnection
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallPreferences
+import io.element.android.call.api.ElementCallPushToTalkSource
 import io.element.android.call.api.ElementCallRoomMember
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.ElementCallStageLayout
@@ -32,6 +33,7 @@ import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import io.element.android.call.api.rtc.id.UserId
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
@@ -107,6 +109,8 @@ fun rememberElementCallScreenState(
         isScreenShareAvailable = current?.isScreenShareAvailable == true,
     )
     val reactionCatalogue = remember(controller) { lazy { controller.reactionCatalogue.toImmutableList() } }
+    // Lattice: cold, so the capture's meter is read only while the sheet's meter collects it.
+    val voiceMeter = remember(controller) { controller.voiceMeter() }
     val videoCodecs = remember(controller) { lazy { controller.videoCodecs.toImmutableList() } }
     // Not saved, unlike Preferences: the Activity keeps this across rotation, which closes it on purpose (009 R27).
     var presentedSheet by remember { mutableStateOf<ElementCallSheet?>(null) }
@@ -244,6 +248,8 @@ fun rememberElementCallScreenState(
             is ElementCallScreenEvent.SetStageLayout -> controller.setStageLayout(event.layout)
             is ElementCallScreenEvent.SetAloneTimeout -> controller.setAloneTimeout(event.timeout)
             is ElementCallScreenEvent.SetCameraResolution -> controller.setCameraResolution(event.resolution)
+            is ElementCallScreenEvent.SetVoiceInput -> controller.setVoiceInput(event.input)
+            is ElementCallScreenEvent.SetPushToTalkHeld -> controller.setPushToTalkHeld(ElementCallPushToTalkSource.BUTTON, event.held)
             is ElementCallScreenEvent.ShowTileVolume -> {
                 // Ours plays nothing here, and a callee still being rung is not a tile yet.
                 // Lattice: a share not watched plays nothing to set a volume for.
@@ -423,6 +429,7 @@ fun rememberElementCallScreenState(
         // Read once the picker opens: the call has joined by then, so the native core is already loaded, never on this thread.
         reactionCatalogue = if (presentedSheet == ElementCallSheet.REACTIONS) reactionCatalogue.value else persistentListOf(),
         reactions = reactions,
+        voiceMeter = voiceMeter,
         settingsSheet = settingsSheet,
         preferences = preferences,
         // Read once the sheet opens: on a call that has joined the native core is already loaded.
@@ -530,6 +537,7 @@ private fun ElementCallSnapshot?.toState(
     presentedSheet: ElementCallSheet?,
     reactionCatalogue: ImmutableList<MatrixRtcReactionKind>,
     reactions: Flow<ElementCallReactionBubbleData>,
+    voiceMeter: Flow<MatrixRtcVoiceMeter?>,
     settingsSheet: ElementCallSettingsSheet?,
     preferences: ElementCallPreferences,
     videoCodecs: ImmutableList<MatrixRtcVideoCodec>,
@@ -614,6 +622,9 @@ private fun ElementCallSnapshot?.toState(
     // Over a live call only, like every sheet of the call.
     shownShareViewers = shownShareViewers.takeIf { this?.connection == ElementCallConnection.Connected },
     watchStreamsAutomatically = preferences.watchStreamsAutomatically,
+    voiceInput = preferences.voiceInput,
+    isPushToTalkTransmitting = this?.isPushToTalkTransmitting == true,
+    voiceMeter = voiceMeter,
     eventSink = eventSink,
 )
 

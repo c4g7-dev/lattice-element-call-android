@@ -28,6 +28,10 @@ internal enum class CallSoundEffect(@RawRes val resId: Int) {
     UNDEAFEN(R.raw.element_call_intercom_undeafen),
     RAISE_HAND(R.raw.element_call_raise_hand),
 
+    // Lattice: push to talk opening and closing the microphone, the desktop's two glides (tools/sounds/make_ptt_sounds.py).
+    PUSH_TO_TALK_ON(R.raw.element_call_lattice_ptt_on),
+    PUSH_TO_TALK_OFF(R.raw.element_call_lattice_ptt_off),
+
     // InterCom: its own ringback too, one round of a loop.
     RINGBACK(R.raw.element_call_intercom_ringback),
     DECLINED(R.raw.element_call_call_declined),

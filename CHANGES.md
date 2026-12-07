@@ -14,6 +14,20 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 _Nothing yet._
 
+## 0.1.2-intercom.14 - 2026-12-07
+
+- Voice activity or push to talk, sensitivity and noise suppression, as on the desktop.
+- `ElementCallController` gains `setVoiceInput`, `setPushToTalkHeld` and `voiceMeter`, with defaults that do nothing.
+  `voiceMeter` is cold: outside a call, collecting it opens the microphone (`RECORD_AUDIO` granted) for the level meter.
+- `ElementCallPreferences` and `ElementCallPreferencesStore` gain `voiceInput` (`ElementCallVoiceInput`, with
+  `ElementCallInputMode`, `ElementCallPushToTalkKey` and `ElementCallNoiseSuppression`), with defaults.
+- `ElementCallSnapshot` gains `isPushToTalkTransmitting` and `isVoiceGateOpen`; `MatrixRtcMediaSession` gains
+  `setVoiceGate`, `setInputProcessing`, `isVoiceGateOpen` and `voiceMeter` (`MatrixRtcVoiceGate`,
+  `MatrixRtcInputProcessing`, `MatrixRtcVoiceMeter`), all with defaults. Our own tile speaks only while the gate is open.
+- `ElementCallScreenState` gains `voiceInput`, `isPushToTalkTransmitting` and `voiceMeter`, and `ElementCallScreenEvent`
+  `SetVoiceInput` and `SetPushToTalkHeld`. `ElementCallActivity` takes the volume key chosen for push to talk while it
+  has the keys, and lets go of it when its window loses the focus.
+
 ## 0.1.2-intercom.13 - 2026-12-07
 
 - Opt-in watching of screen shares (InterCom spec-watching, version 1), as on the desktop.

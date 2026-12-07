@@ -19,10 +19,12 @@ import io.element.android.call.api.ElementCallLifecycleListener
 import io.element.android.call.api.ElementCallOptions
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
+import io.element.android.call.api.ElementCallPushToTalkSource
 import io.element.android.call.api.ElementCallRoomContextProvider
 import io.element.android.call.api.ElementCallShareViewer
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.ElementCallWindowRect
 import io.element.android.call.api.analytics.ElementCallAnalytics
@@ -41,6 +43,7 @@ import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.api.rtc.MatrixRtcDevice
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
 import io.element.android.call.api.rtc.MatrixRtcGroupNotify
+import io.element.android.call.api.rtc.MatrixRtcInputProcessing
 import io.element.android.call.api.rtc.MatrixRtcInterruptions
 import io.element.android.call.api.rtc.MatrixRtcJoinException
 import io.element.android.call.api.rtc.MatrixRtcLeaveReason
@@ -64,6 +67,7 @@ import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoConstraints
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import io.element.android.call.api.rtc.id.UserId
 import io.element.android.call.impl.analytics.ElementCallAnalyticsReporter
 import io.element.android.call.impl.analytics.FailureReport
@@ -78,6 +82,12 @@ import io.element.android.call.impl.connection.CallConnectionMeter
 import io.element.android.call.impl.connection.CallServerBudget
 import io.element.android.call.impl.connection.CallServerPinger
 import io.element.android.call.impl.util.runCatchingExceptions
+import io.element.android.call.impl.voice.PushToTalk
+import io.element.android.call.impl.voice.pushToTalkTransmits
+import io.element.android.call.impl.voice.saysPushToTalk
+import io.element.android.call.impl.voice.speakingThroughGate
+import io.element.android.call.impl.voice.toInputProcessing
+import io.element.android.call.impl.voice.toVoiceGate
 import io.element.android.call.impl.watch.WatchCoordinator
 import io.element.android.call.impl.watch.WatchDevice
 import io.element.android.call.impl.watch.WatchViewer
@@ -110,6 +120,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
@@ -206,7 +217,15 @@ internal class DefaultElementCallController(
 
     override val pictureInPictureEntry: StateFlow<ElementCallWindowRect?> = _pictureInPictureEntry.asStateFlow()
 
+    /** Lattice: push to talk, for the controller's life. A call's end lets go of it. */
+    private val pushToTalk = PushToTalk(scope) { preferences.value.voiceInput.pushToTalkReleaseDelayMs }
+
+    /** Lattice: the running call's media, for [voiceMeter] to follow; null between calls and before media. */
+    private val runningCall = MutableStateFlow<MatrixRtcMediaSession?>(null)
+
     init {
+        // Lattice: the voice settings and push to talk, carried to whatever call runs.
+        scope.launch { followVoiceInput() }
         // Keeps the audio layer told whether the phone might be at somebody's ear.
         //
         // The proximity sensor blanks the screen when it is covered, and it sits at the top of the
@@ -718,6 +737,62 @@ internal class DefaultElementCallController(
 
     override fun setAloneTimeout(timeout: ElementCallAloneTimeout) = storedPreferences.setAloneTimeout(timeout)
 
+    /** Lattice: kept, and carried to the call by [followVoiceInput]. Leaving push to talk lets go of whatever held it. */
+    override fun setVoiceInput(input: ElementCallVoiceInput) {
+        scope.launch {
+            val kept = storedPreferences.setVoiceInput(input)
+            if (!kept.isPushToTalk) pushToTalk.reset()
+        }
+    }
+
+    override fun setPushToTalkHeld(source: ElementCallPushToTalkSource, held: Boolean) {
+        scope.launch {
+            when {
+                !held -> pushToTalk.release(source)
+                // A press outside push to talk, or with no call, is nobody's: it would transmit once either starts.
+                _state.value == null || !preferences.value.voiceInput.isPushToTalk -> Unit
+                else -> pushToTalk.press(source)
+            }
+        }
+    }
+
+    /** Lattice: the running call's meter while there is one, a capture of its own otherwise; each followed as calls come and go. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun voiceMeter(): Flow<MatrixRtcVoiceMeter?> = runningCall
+        .flatMapLatest { running ->
+            running?.voiceMeter ?: platform.voiceMeter(preferences.map { it.voiceInput }.distinctUntilChanged())
+        }
+
+    /**
+     * Lattice: carries the voice settings and push to talk to the call as they change: the gate, the phone's processing, the
+     * snapshot's push to talk, and push to talk's sounds, as the desktop's voice engine does.
+     */
+    private suspend fun followVoiceInput() {
+        var wasTransmitting: Boolean? = null
+        var lastProcessing: MatrixRtcInputProcessing? = null
+        combine(
+            pushToTalk.isTransmitting,
+            _state.map { it != null && !it.isMicrophoneMuted && !it.isDeafened }.distinctUntilChanged(),
+            preferences.map { it.voiceInput }.distinctUntilChanged(),
+            runningCall,
+        ) { held, isMicrophoneOn, input, media ->
+            VoiceInputState(input, media, input.isPushToTalk && pushToTalkTransmits(held, isMicrophoneOn = isMicrophoneOn, isDeafened = false))
+        }.collect { (input, media, transmits) ->
+            updateState { if (it.isPushToTalkTransmitting == transmits) it else it.copy(isPushToTalkTransmitting = transmits) }
+            media?.setVoiceGate(input.toVoiceGate(transmits))
+            val processing = input.toInputProcessing()
+            if (media != null && processing != lastProcessing) media.setInputProcessing(processing)
+            lastProcessing = processing.takeIf { media != null }
+            // Only a change, and only in push to talk with its sounds on: a mute or the end of the call is said otherwise.
+            if (wasTransmitting != null && wasTransmitting != transmits && input.saysPushToTalk()) {
+                soundEffectRenderer?.play(if (transmits) CallSoundEffect.PUSH_TO_TALK_ON else CallSoundEffect.PUSH_TO_TALK_OFF)
+            }
+            wasTransmitting = transmits
+        }
+    }
+
+    private data class VoiceInputState(val input: ElementCallVoiceInput, val media: MatrixRtcMediaSession?, val transmits: Boolean)
+
     override fun setPlaybackVolume(source: MatrixRtcPlaybackSource, volume: MatrixRtcPlaybackVolume) {
         val volumes = storedPreferences.setPlaybackVolume(source, volume)
         call?.setPlaybackVolumes(volumes)
@@ -1057,6 +1132,12 @@ internal class DefaultElementCallController(
             return ElementCallFailure.Other("Media failed: ${it.message}", isJoinFailure = true) to FailureReport.MEDIA_NOT_ATTACHED
         }
         call = connected
+        // Lattice: gated and processed from the first frame, before the microphone is published; followVoiceInput from then on.
+        preferences.value.voiceInput.let { input ->
+            connected.setInputProcessing(input.toInputProcessing())
+            connected.setVoiceGate(input.toVoiceGate(isTransmitting = _state.value?.isPushToTalkTransmitting == true))
+        }
+        runningCall.value = connected
         connected.setPlaybackVolumes(preferences.value.playbackVolumes)
         // InterCom: deafened from the last call, or while this one connected.
         connected.setPlaybackSilenced(_state.value?.isDeafened == true)
@@ -1213,11 +1294,14 @@ internal class DefaultElementCallController(
                 .distinctUntilChanged()
                 .collect { reconcileKeySpells(it) }
         }
+        // Lattice: our tile speaking only while the gate lets the voice through, and the gate's state for the screen.
         observe {
-            call.localState
-                .map { it?.tile }
+            combine(
+                call.localState.map { it?.tile }.distinctUntilChanged(),
+                call.isVoiceGateOpen
+            ) { tile, isOpen -> tile?.speakingThroughGate(isOpen) to isOpen }
                 .distinctUntilChanged()
-                .collect { value -> updateState { it.copy(ownTile = value) } }
+                .collect { (tile, isOpen) -> updateState { it.copy(ownTile = tile, isVoiceGateOpen = isOpen) } }
         }
         // Sampled, because the meter publishes ten times a second *per member*: unsampled, an
         // eleven-person call produced over a hundred snapshots a second from this one source, each of
@@ -1419,6 +1503,9 @@ internal class DefaultElementCallController(
             rtcRoom = null
             rtcCall = null
             call = null
+            // Lattice: nothing holds push to talk into the next call.
+            runningCall.value = null
+            pushToTalk.reset()
             endingJoinLeaveSoundPolicy = joinLeaveSoundPolicy
             joinLeaveSoundPolicy = null
             raisedHandSoundPolicy = null

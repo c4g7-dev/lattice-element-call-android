@@ -11,6 +11,7 @@ import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
@@ -55,6 +56,7 @@ internal class StoredElementCallPreferences(
         cameraResolution = store.cameraResolution,
         hasChosenScreenShare = store.hasChosenScreenShare,
         watchStreamsAutomatically = store.watchStreamsAutomatically,
+        voiceInput = store.voiceInput.normalized(),
     )
 
     /** InterCom: nothing where the host has not turned the wait on. */
@@ -132,6 +134,17 @@ internal class StoredElementCallPreferences(
         Timber.i("ElementCall: camera at $resolution from the next join")
         store.cameraResolution = resolution
         _value.update { it.copy(cameraResolution = resolution) }
+    }
+
+    /** Lattice: within its ranges, kept, and shown. @return it as kept. */
+    fun setVoiceInput(input: ElementCallVoiceInput): ElementCallVoiceInput {
+        val normalized = input.normalized()
+        // Not logged per step: the sensitivity's slider says this as it is let go, the release delay's too.
+        if (normalized == _value.value.voiceInput) return normalized
+        Timber.i("ElementCall: voice input $normalized")
+        store.voiceInput = normalized
+        _value.update { it.copy(voiceInput = normalized) }
+        return normalized
     }
 
     fun setStageLayout(layout: ElementCallStageLayout) {

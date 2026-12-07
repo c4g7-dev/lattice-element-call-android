@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Choreographer
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import io.element.android.call.api.ElementCallController
+import io.element.android.call.api.ElementCallPushToTalkSource
 import io.element.android.call.ui.theme.ElementCallStyle
 import io.element.android.call.ui.theme.ElementCallTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -140,6 +142,31 @@ class ElementCallActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Lattice: push to talk's volume key, while this screen has the keys: never in the floating window, never anywhere else. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!::controller.isInitialized || isFloating) return super.dispatchKeyEvent(event)
+        val action = pushToTalkKeyAction(
+            keyCode = event.keyCode,
+            action = event.action,
+            repeatCount = event.repeatCount,
+            input = controller.preferences.value.voiceInput,
+            isCallRunning = controller.state.value != null,
+        )
+        when (action) {
+            PushToTalkKeyAction.PRESS -> controller.setPushToTalkHeld(ElementCallPushToTalkSource.KEY, true)
+            PushToTalkKeyAction.RELEASE -> controller.setPushToTalkHeld(ElementCallPushToTalkSource.KEY, false)
+            PushToTalkKeyAction.CONSUME -> Unit
+            PushToTalkKeyAction.PASS -> return super.dispatchKeyEvent(event)
+        }
+        return true
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Lattice: a key let go of in another window is never heard here, so it is let go of now, as the desktop's on a blur.
+        if (!hasFocus && ::controller.isInitialized) controller.setPushToTalkHeld(ElementCallPushToTalkSource.KEY, false)
     }
 
     override fun onDestroy() {

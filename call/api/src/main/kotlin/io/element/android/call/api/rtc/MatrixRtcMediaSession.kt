@@ -9,7 +9,9 @@ package io.element.android.call.api.rtc
 
 import io.element.android.call.api.rtc.id.UserId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * A live media connection for a joined [MatrixRtcCall].
@@ -215,6 +217,30 @@ interface MatrixRtcMediaSession : AutoCloseable {
     suspend fun setMicrophoneMuted(muted: Boolean)
 
     /**
+     * Lattice: voice activity or push to talk, as the desktop's gate: each 10 ms the microphone captures is sent as it is
+     * while the gate is open, and as digital silence while it is closed, so that the server's speaking detection hears
+     * nothing then and the ring of who speaks follows the gate. Applied from the next frame. A session that gates nothing
+     * sends the microphone as it is.
+     */
+    fun setVoiceGate(gate: MatrixRtcVoiceGate) {
+        // Nothing to gate for a session that captures nothing itself.
+    }
+
+    /** Lattice: the phone's noise suppression, echo cancellation and gain control on the microphone, applied at once. */
+    fun setInputProcessing(processing: MatrixRtcInputProcessing) {
+        // Nothing to process for a session that captures nothing itself.
+    }
+
+    /**
+     * Lattice: whether the gate lets our voice through now: true while it is open or still fading out, false while it sends
+     * silence or the microphone is muted. Always true for a session that gates nothing.
+     */
+    val isVoiceGateOpen: StateFlow<Boolean> get() = ALWAYS_OPEN
+
+    /** Lattice: the microphone as the gate hears it, about twenty times a second while it captures; null before. */
+    val voiceMeter: StateFlow<MatrixRtcVoiceMeter?> get() = NO_METER
+
+    /**
      * Publish a fixed tone instead of what the microphone hears.
      *
      * A known signal at a known level takes the capture device out of the picture: if the far end
@@ -288,6 +314,12 @@ interface MatrixRtcMediaSession : AutoCloseable {
      */
     suspend fun disconnect(): Result<Unit>
 }
+
+/** What a session that gates nothing says: everything goes through. */
+private val ALWAYS_OPEN: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
+
+/** What a session that measures nothing says. */
+private val NO_METER: StateFlow<MatrixRtcVoiceMeter?> = MutableStateFlow<MatrixRtcVoiceMeter?>(null).asStateFlow()
 
 data class MatrixRtcParticipant(
     val memberId: String,

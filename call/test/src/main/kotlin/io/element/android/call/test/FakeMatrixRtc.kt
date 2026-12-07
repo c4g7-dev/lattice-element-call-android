@@ -19,6 +19,7 @@ import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcClient
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.api.rtc.MatrixRtcDevice
+import io.element.android.call.api.rtc.MatrixRtcInputProcessing
 import io.element.android.call.api.rtc.MatrixRtcInterruptions
 import io.element.android.call.api.rtc.MatrixRtcLeaveReason
 import io.element.android.call.api.rtc.MatrixRtcLocalState
@@ -43,6 +44,8 @@ import io.element.android.call.api.rtc.MatrixRtcToDeviceMessage
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoConstraints
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import io.element.android.call.api.rtc.MatrixRtcVoiceGate
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import io.element.android.call.api.rtc.id.RoomId
 import io.element.android.call.api.rtc.id.UserId
 import io.element.android.call.api.rtc.windowed
@@ -524,6 +527,26 @@ class FakeMatrixRtcMediaSession(
     override fun setWatchedShares(memberIds: Set<String>) {
         watchedShares = memberIds
     }
+
+    /** Lattice: every gate [setVoiceGate] was given, in order. */
+    val voiceGates = mutableListOf<MatrixRtcVoiceGate>()
+
+    override fun setVoiceGate(gate: MatrixRtcVoiceGate) {
+        voiceGates += gate
+    }
+
+    /** Lattice: every processing [setInputProcessing] was given, in order. */
+    val inputProcessings = mutableListOf<MatrixRtcInputProcessing>()
+
+    override fun setInputProcessing(processing: MatrixRtcInputProcessing) {
+        inputProcessings += processing
+    }
+
+    /** Lattice: set by a test as the capture would; open until then, so a tile set speaking is shown speaking. */
+    override val isVoiceGateOpen = MutableStateFlow(true)
+
+    /** Lattice: set by a test as the capture would. */
+    override val voiceMeter = MutableStateFlow<MatrixRtcVoiceMeter?>(null)
 
     override suspend fun disconnect(): Result<Unit> {
         disconnectCount++

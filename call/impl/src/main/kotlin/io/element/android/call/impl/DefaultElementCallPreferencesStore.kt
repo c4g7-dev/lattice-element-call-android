@@ -14,6 +14,7 @@ import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallPreferences
 import io.element.android.call.api.ElementCallPreferencesStore
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcMembershipFormat
@@ -91,6 +92,31 @@ internal class DefaultElementCallPreferencesStore(context: Context) : ElementCal
         get() = prefs.getEnum(KEY_CAMERA_RESOLUTION, MatrixRtcCameraResolution.DEFAULT)
         set(value) = prefs.edit { putString(KEY_CAMERA_RESOLUTION, value.name) }
 
+    override var voiceInput: ElementCallVoiceInput
+        get() = ElementCallVoiceInput(
+            mode = prefs.getEnum(KEY_INPUT_MODE, ElementCallVoiceInput.DEFAULT.mode),
+            isSensitivityAutomatic = prefs.getBoolean(KEY_INPUT_SENSITIVITY_AUTO, ElementCallVoiceInput.DEFAULT.isSensitivityAutomatic),
+            sensitivityDb = prefs.getInt(KEY_INPUT_SENSITIVITY_DB, ElementCallVoiceInput.DEFAULT.sensitivityDb),
+            pushToTalkKey = prefs.getEnum(KEY_PTT_KEY, ElementCallVoiceInput.DEFAULT.pushToTalkKey),
+            pushToTalkReleaseDelayMs = prefs.getInt(KEY_PTT_RELEASE_DELAY, ElementCallVoiceInput.DEFAULT.pushToTalkReleaseDelayMs),
+            playsPushToTalkSounds = prefs.getBoolean(KEY_PTT_SOUNDS, ElementCallVoiceInput.DEFAULT.playsPushToTalkSounds),
+            noiseSuppression = prefs.getEnum(KEY_NOISE_SUPPRESSION, ElementCallVoiceInput.DEFAULT.noiseSuppression),
+            isEchoCancellationEnabled = prefs.getBoolean(KEY_ECHO_CANCELLATION, ElementCallVoiceInput.DEFAULT.isEchoCancellationEnabled),
+            isAutoGainControlEnabled = prefs.getBoolean(KEY_AUTO_GAIN_CONTROL, ElementCallVoiceInput.DEFAULT.isAutoGainControlEnabled),
+        ).normalized()
+        set(value) = prefs.edit {
+            val normalized = value.normalized()
+            putString(KEY_INPUT_MODE, normalized.mode.name)
+            putBoolean(KEY_INPUT_SENSITIVITY_AUTO, normalized.isSensitivityAutomatic)
+            putInt(KEY_INPUT_SENSITIVITY_DB, normalized.sensitivityDb)
+            putString(KEY_PTT_KEY, normalized.pushToTalkKey.name)
+            putInt(KEY_PTT_RELEASE_DELAY, normalized.pushToTalkReleaseDelayMs)
+            putBoolean(KEY_PTT_SOUNDS, normalized.playsPushToTalkSounds)
+            putString(KEY_NOISE_SUPPRESSION, normalized.noiseSuppression.name)
+            putBoolean(KEY_ECHO_CANCELLATION, normalized.isEchoCancellationEnabled)
+            putBoolean(KEY_AUTO_GAIN_CONTROL, normalized.isAutoGainControlEnabled)
+        }
+
     override var voiceState: ElementCallVoiceSettings
         get() = ElementCallVoiceSettings(
             isMicrophoneMuted = prefs.getBoolean(KEY_MICROPHONE_MUTED, false),
@@ -128,6 +154,17 @@ internal class DefaultElementCallPreferencesStore(context: Context) : ElementCal
         private const val KEY_MICROPHONE_MUTED = "microphone_muted"
         private const val KEY_DEAFENED = "deafened"
         private const val KEY_MUTED_BEFORE_DEAFEN = "muted_before_deafen"
+
+        // Lattice: the voice settings, named after the desktop's.
+        private const val KEY_INPUT_MODE = "input_mode"
+        private const val KEY_INPUT_SENSITIVITY_AUTO = "input_sensitivity_auto"
+        private const val KEY_INPUT_SENSITIVITY_DB = "input_sensitivity_db"
+        private const val KEY_PTT_KEY = "ptt_key"
+        private const val KEY_PTT_RELEASE_DELAY = "ptt_release_delay"
+        private const val KEY_PTT_SOUNDS = "ptt_sounds"
+        private const val KEY_NOISE_SUPPRESSION = "noise_suppression"
+        private const val KEY_ECHO_CANCELLATION = "echo_cancellation"
+        private const val KEY_AUTO_GAIN_CONTROL = "auto_gain_control"
     }
 }
 

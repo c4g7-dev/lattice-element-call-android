@@ -16,6 +16,7 @@ import io.element.android.call.api.rtc.MatrixRtcCameraResolution
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionDiagnostic
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
+import io.element.android.call.api.rtc.MatrixRtcInputProcessing
 import io.element.android.call.api.rtc.MatrixRtcInterruptions
 import io.element.android.call.api.rtc.MatrixRtcLocalState
 import io.element.android.call.api.rtc.MatrixRtcMediaSession
@@ -37,6 +38,8 @@ import io.element.android.call.api.rtc.MatrixRtcTileRoster
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoConstraints
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import io.element.android.call.api.rtc.MatrixRtcVoiceGate
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import io.element.android.call.impl.rtc.media.AudioCapture
 import io.element.android.call.impl.rtc.media.AudioFormat
 import io.element.android.call.impl.rtc.media.AudioPlayback
@@ -320,7 +323,22 @@ internal class RustMatrixRtcMediaSession(
         return playbackVolumes.value[MatrixRtcPlaybackSource(userId, ref.kind)]?.gain ?: 1f
     }
 
-    private val audioCapture = AudioCapture(callScope, onLevel = { publishAudioLevel(localMemberId, it) })
+    private val _isVoiceGateOpen = MutableStateFlow(false)
+    override val isVoiceGateOpen: StateFlow<Boolean> = _isVoiceGateOpen
+
+    private val _voiceMeter = MutableStateFlow<MatrixRtcVoiceMeter?>(null)
+    override val voiceMeter: StateFlow<MatrixRtcVoiceMeter?> = _voiceMeter
+
+    private val audioCapture = AudioCapture(
+        scope = callScope,
+        onLevel = { publishAudioLevel(localMemberId, it) },
+        onVoiceMeter = { _voiceMeter.value = it },
+        onVoiceGateOpen = { _isVoiceGateOpen.value = it },
+    )
+
+    override fun setVoiceGate(gate: MatrixRtcVoiceGate) = audioCapture.setVoiceGate(gate)
+
+    override fun setInputProcessing(processing: MatrixRtcInputProcessing) = audioCapture.setInputProcessing(processing)
     private val audioPlayback = AudioPlayback(callScope, onLevel = ::publishAudioLevel)
     private var microphoneTrack: FfiLocalTrack? = null
 

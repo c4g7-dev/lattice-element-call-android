@@ -60,6 +60,8 @@ internal fun ElementCallDeveloperOptionsContent(state: ElementCallScreenState, m
             testTag = ElementCallTestTags::developerOptionsMembershipFormat,
             onSelect = { state.eventSink(ElementCallScreenEvent.SetMembershipFormat(it)) },
         )
+        // Lattice: the phone's echo cancellation and gain control, where the desktop has its browser's.
+        ElementCallInputProcessingSettings(input = state.voiceInput, onChange = { state.eventSink(ElementCallScreenEvent.SetVoiceInput(it)) })
         val codecLabels = state.videoCodecs.associateWith { it.label() }
         ElementCallSettingsChoices(
             title = stringResource(R.string.element_call_developer_options_video_codec),

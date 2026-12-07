@@ -22,8 +22,10 @@ import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoConstraints
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * The one native call that can be running, for as long as it runs. Obtained from `ElementCallStack`.
@@ -177,6 +179,31 @@ interface ElementCallController {
      * running shares not stopped by hand are watched; off changes nothing running.
      */
     fun setWatchStreamsAutomatically(automatic: Boolean)
+
+    /**
+     * Lattice: how the microphone is sent (voice activity or push to talk, the sensitivity, push to talk's key, delay and
+     * sounds, the phone's noise suppression, echo cancellation and gain control). At once in a running call, and kept.
+     * Leaving push to talk lets go of whatever held it.
+     */
+    fun setVoiceInput(input: ElementCallVoiceInput) {
+        // A controller that captures nothing has nothing to gate.
+    }
+
+    /**
+     * Lattice: push to talk held or let go from [source]. The microphone is sent while any source holds it and for the
+     * release delay after the last lets go; never while it is muted or the user deafened, which a press does not undo, as on
+     * the desktop. Nothing outside push to talk, or without a call.
+     */
+    fun setPushToTalkHeld(source: ElementCallPushToTalkSource, held: Boolean) {
+        // A controller that captures nothing has nothing to open.
+    }
+
+    /**
+     * Lattice: the microphone as the voice gate hears it, about twenty times a second while collected, for a level meter: the
+     * running call's, or outside a call a capture of its own with the same processing, where the microphone may be used. Null
+     * where nothing can be measured (no permission, no microphone, not yet).
+     */
+    fun voiceMeter(): Flow<MatrixRtcVoiceMeter?> = flowOf(null)
 
     /** InterCom: how long a DM call waits alone from now on, a running wait included. Kept for the next calls. */
     fun setAloneTimeout(timeout: ElementCallAloneTimeout)

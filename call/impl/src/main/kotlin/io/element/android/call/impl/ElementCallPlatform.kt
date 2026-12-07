@@ -12,12 +12,16 @@ import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.SystemClock
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.rtc.MatrixRtcReactionKind
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import io.element.android.call.impl.audio.CallSoundEffectRenderer
 import io.element.android.call.impl.audio.DefaultCallSoundEffectRenderer
 import io.element.android.call.impl.rtc.coreReactionCatalogue
+import io.element.android.call.impl.rtc.media.VoiceMeterCapture
 import io.element.android.call.impl.services.ElementCallForegroundService
 import io.element.android.call.impl.util.runCatchingExceptions
+import kotlinx.coroutines.flow.Flow
 import timber.log.Timber
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -78,6 +82,12 @@ internal interface ElementCallPlatform {
 
     /** The core's reaction catalogue, empty if it cannot be read: native, so not on a JVM test. */
     fun reactionCatalogue(): List<MatrixRtcReactionKind>
+
+    /**
+     * Lattice: the level meter without a call, from a capture of its own processed as [inputs] say, while collected; null
+     * where the microphone may not be used.
+     */
+    fun voiceMeter(inputs: Flow<ElementCallVoiceInput>): Flow<MatrixRtcVoiceMeter?>
 }
 
 internal class DefaultElementCallPlatform(
@@ -104,6 +114,8 @@ internal class DefaultElementCallPlatform(
     override fun hasMicrophone(): Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
 
     override fun createCallSoundEffectRenderer(volume: Float): CallSoundEffectRenderer = DefaultCallSoundEffectRenderer(context, volume)
+
+    override fun voiceMeter(inputs: Flow<ElementCallVoiceInput>): Flow<MatrixRtcVoiceMeter?> = VoiceMeterCapture.readings(context, inputs)
 
     override fun reactionSpread(): Duration = Random.nextLong(0, MAXIMUM_REACTION_SPREAD.inWholeMilliseconds + 1).milliseconds
 

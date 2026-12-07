@@ -13,6 +13,7 @@ import io.element.android.call.api.ElementCallConnectionStats
 import io.element.android.call.api.ElementCallHandRequestFailure
 import io.element.android.call.api.ElementCallInterruption
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.rtc.MatrixRtcAudioLevel
 import io.element.android.call.api.rtc.MatrixRtcCameraResolution
@@ -26,6 +27,7 @@ import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.toImmutableList
@@ -290,6 +292,15 @@ data class ElementCallScreenState(
     val shownShareViewers: ImmutableList<CallShareViewer>?,
     /** Lattice: other people's shares are watched as they start, for the Preferences sheet. */
     val watchStreamsAutomatically: Boolean,
+    /** Lattice: voice activity or push to talk and the rest of the voice settings, for the Preferences sheet and the controls. */
+    val voiceInput: ElementCallVoiceInput,
+    /** Lattice: push to talk is held, or in its release delay, and the microphone heard: the hold-to-talk button shows it. */
+    val isPushToTalkTransmitting: Boolean,
+    /**
+     * Lattice: the microphone as the voice gate hears it, for the meter of the Preferences sheet to collect itself while it is
+     * shown: twenty readings a second here would recompose the whole screen with each. Stable for the screen's life.
+     */
+    val voiceMeter: Flow<MatrixRtcVoiceMeter?>,
     val eventSink: (ElementCallScreenEvent) -> Unit,
 ) {
     val spotlightTileId: String? get() = focusedTileId ?: spotlight.tileId
@@ -307,6 +318,9 @@ data class ElementCallScreenState(
     val isSettingsSheetDrawn: Boolean get() = connection !is ElementCallConnection.Failed
 
     val showsRaiseHandControl: Boolean get() = ElementCallBarAction.RAISED_HAND in extraActions
+
+    /** Lattice: the hold-to-talk button is on the controls in push to talk. */
+    val showsPushToTalkButton: Boolean get() = voiceInput.isPushToTalk
 
     val barSlot: ElementCallBarSlot? get() = extraActions.toBarSlot()
 

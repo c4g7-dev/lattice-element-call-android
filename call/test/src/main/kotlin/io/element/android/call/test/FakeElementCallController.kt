@@ -11,8 +11,10 @@ import io.element.android.call.api.ElementCallAloneTimeout
 import io.element.android.call.api.ElementCallController
 import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallPreferences
+import io.element.android.call.api.ElementCallPushToTalkSource
 import io.element.android.call.api.ElementCallSnapshot
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.ElementCallVoiceSettings
 import io.element.android.call.api.ElementCallWindowRect
 import io.element.android.call.api.audio.CallAudioDevice
@@ -31,11 +33,14 @@ import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoConstraints
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 
 /**
  * A controller that records what it is asked and lets the test write the snapshot.
@@ -201,6 +206,28 @@ class FakeElementCallController(
     override fun setWatchStreamsAutomatically(automatic: Boolean) {
         preferences.value = preferences.value.copy(watchStreamsAutomatically = automatic)
     }
+
+    override fun setVoiceInput(input: ElementCallVoiceInput) {
+        preferences.value = preferences.value.copy(voiceInput = input.normalized())
+    }
+
+    /** Lattice: every press and release of push to talk, in order. */
+    val pushToTalkCalls = mutableListOf<Pair<ElementCallPushToTalkSource, Boolean>>()
+
+    override fun setPushToTalkHeld(source: ElementCallPushToTalkSource, held: Boolean) {
+        pushToTalkCalls += source to held
+    }
+
+    /** Lattice: what [voiceMeter] gives, set by a test. */
+    val voiceMeterReadings = MutableStateFlow<MatrixRtcVoiceMeter?>(null)
+
+    /** Lattice: how many collect [voiceMeter] now. */
+    var voiceMeterCollectors = 0
+        private set
+
+    override fun voiceMeter(): Flow<MatrixRtcVoiceMeter?> = voiceMeterReadings
+        .onStart { voiceMeterCollectors++ }
+        .onCompletion { voiceMeterCollectors-- }
 
     override fun setStageLayout(layout: ElementCallStageLayout) {
         preferences.value = preferences.value.copy(stageLayout = layout)

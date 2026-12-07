@@ -17,6 +17,7 @@ import io.element.android.call.api.ElementCallInterruption
 import io.element.android.call.api.ElementCallRoomMember
 import io.element.android.call.api.ElementCallShareViewer
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.ElementCallVoiceInput
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
 import io.element.android.call.api.rtc.MatrixRtcAudioLevel
@@ -36,6 +37,7 @@ import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcStreamState
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
+import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import io.element.android.call.api.rtc.id.UserId
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -43,6 +45,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 
 open class ElementCallScreenStatePreviewParam : PreviewParameterProvider<ElementCallScreenState> {
     override val values: Sequence<ElementCallScreenState>
@@ -486,6 +489,9 @@ fun anElementCallScreenState(
     shareViewers: Map<String, List<ElementCallShareViewer>> = emptyMap(),
     shownShareViewersOf: String? = null,
     watchStreamsAutomatically: Boolean = false,
+    voiceInput: ElementCallVoiceInput = ElementCallVoiceInput.DEFAULT,
+    isPushToTalkTransmitting: Boolean = false,
+    voiceMeter: MatrixRtcVoiceMeter? = aVoiceMeter(),
     eventSink: (ElementCallScreenEvent) -> Unit = {},
 ): ElementCallScreenState {
     val ownUserId = participants.firstOrNull { it.isLocal }?.userId
@@ -561,9 +567,20 @@ fun anElementCallScreenState(
             if (memberId == ownMemberId) ownShareViewers else tiles.firstOrNull { it.isScreenShare && it.memberId == memberId }?.viewers
         },
         watchStreamsAutomatically = watchStreamsAutomatically,
+        voiceInput = voiceInput,
+        isPushToTalkTransmitting = isPushToTalkTransmitting,
+        voiceMeter = voiceMeter,
         eventSink = eventSink,
     )
 }
+
+/** Lattice: a voice heard above an automatic threshold: the bar green past the line. */
+fun aVoiceMeter(
+    levelDb: Float = -31f,
+    isOpen: Boolean = true,
+    thresholdDb: Float = -48f,
+    noiseFloorDb: Float = -62f,
+) = MatrixRtcVoiceMeter(levelDb = levelDb, isOpen = isOpen, thresholdDb = thresholdDb, noiseFloorDb = noiseFloorDb)
 
 /** The builder above with its tiles already made: what [anElementCallScreenState] passes on. */
 private fun elementCallScreenStateOf(
@@ -631,6 +648,9 @@ private fun elementCallScreenStateOf(
     ownShareViewers: ImmutableList<CallShareViewer>,
     shownShareViewers: ImmutableList<CallShareViewer>?,
     watchStreamsAutomatically: Boolean,
+    voiceInput: ElementCallVoiceInput,
+    isPushToTalkTransmitting: Boolean,
+    voiceMeter: MatrixRtcVoiceMeter?,
     eventSink: (ElementCallScreenEvent) -> Unit,
 ) = ElementCallScreenState(
     connection = connection,
@@ -723,6 +743,9 @@ private fun elementCallScreenStateOf(
     ownShareViewers = ownShareViewers,
     shownShareViewers = shownShareViewers,
     watchStreamsAutomatically = watchStreamsAutomatically,
+    voiceInput = voiceInput,
+    isPushToTalkTransmitting = isPushToTalkTransmitting,
+    voiceMeter = flowOf(voiceMeter),
     eventSink = eventSink,
 )
 
