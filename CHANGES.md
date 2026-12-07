@@ -14,6 +14,12 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 _Nothing yet._
 
+## 0.1.2-intercom.12 - 2026-12-07
+
+- `CallTile` gains `nameInset`, with a default: how far above its bottom edge the name sits.
+- In landscape the stage keeps what it shows above the control bar's place (`controlsClearance`), shown or not, and a
+  wide stage centres the spotlight and its column; the chrome fades instead of sliding (spec 014 R25).
+
 ## 0.1.2-intercom.11 - 2026-12-06
 
 - `ElementCallController` gains `voiceSettings`, `setCameraResolution` and `setScreenShareChosen`, with no defaults:

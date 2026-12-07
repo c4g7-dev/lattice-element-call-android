@@ -9,7 +9,7 @@
 ## InterCom changes
 
 Branch `intercom`, based on the upstream tag `v0.1.2`; versions are `<upstream version>-intercom.<n>`. The artifacts
-are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.11`
+are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.12`
 into `~/.m2`, where the InterCom fork of Element X Android resolves them.
 
 The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.5`
@@ -106,6 +106,12 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   (`ElementCallPreferences.hasChosenScreenShare`), the share button, the More sheet's row and the minimised bar's
   button go to the system's capture dialog at once with the kept choices; a long press on the button, or the settings
   button beside the More sheet's row, opens the sheet. The system's dialog is asked every time, as before.
+- **Nothing under the control bar in landscape, and a wide stage centred.** Sideways, the side column, the grid, the
+  small call's rows and the equal grid fit above the bar's place, shown or not, so the lowest tile's name and mute icon
+  are never under it; the spotlight's picture still runs under the bar, its name, count and buttons sit above it. On a
+  stage wider than a 16:9 spotlight by a column's width or more (a tablet, split screen), the spotlight keeps 16:9, the
+  column takes more columns while there is room, and the two are centred together with the usual gap, as on the
+  desktop. The chrome fades in and out instead of sliding, and nothing on the stage moves when it does.
 
 ### The core
 
