@@ -47,4 +47,25 @@ class PlaybackCandidatesTest {
             MatrixRtcStreamRef("B", MatrixRtcStreamKind.MICROPHONE),
         )
     }
+
+    /** Lattice: a member's second and third shares are each heard on their own, while watched on their own. */
+    @Test
+    fun `each share of one member is a candidate for its own audio, while it is watched`() {
+        val order = aRoster(
+            aTile("A", MatrixRtcTileKind.SCREEN_SHARE),
+            aTile("A", MatrixRtcTileKind.SCREEN_SHARE_2),
+            aTile("A", MatrixRtcTileKind.SCREEN_SHARE_3),
+            aTile("A"),
+        ).order
+
+        assertThat(playbackCandidates(order, localMemberId = "me", watchedShares = setOf("A#2", "A#3"))).containsExactly(
+            MatrixRtcStreamRef("A", MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_2),
+            MatrixRtcStreamRef("A", MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_3),
+            MatrixRtcStreamRef("A", MatrixRtcStreamKind.MICROPHONE),
+        )
+        assertThat(playbackCandidates(order, localMemberId = "me", watchedShares = setOf("A"))).containsExactly(
+            MatrixRtcStreamRef("A", MatrixRtcStreamKind.SCREEN_SHARE_AUDIO),
+            MatrixRtcStreamRef("A", MatrixRtcStreamKind.MICROPHONE),
+        )
+    }
 }

@@ -168,9 +168,9 @@ internal fun HeroSpotlight(
                 fit = fit,
                 showName = !isLandscape && !isFullscreen,
                 videoTransform = if (isFullscreen) zoom else VideoTransform.None,
-                onWatch = { state.eventSink(ElementCallScreenEvent.WatchShare(tile.memberId)) },
-                onStopWatching = { state.eventSink(ElementCallScreenEvent.StopWatchingShare(tile.memberId)) },
-                onShowViewers = { state.eventSink(ElementCallScreenEvent.ShowShareViewers(tile.memberId)) },
+                onWatch = { state.eventSink(ElementCallScreenEvent.WatchShare(tile.shareKey)) },
+                onStopWatching = { state.eventSink(ElementCallScreenEvent.StopWatchingShare(tile.shareKey)) },
+                onShowViewers = { state.eventSink(ElementCallScreenEvent.ShowShareViewers(tile.shareKey)) },
                 showsWatchControls = !isFullscreen || state.isFullscreenChromeVisible,
                 modifier = Modifier
                     .fillMaxSize()

@@ -14,7 +14,8 @@ import kotlin.math.roundToInt
 
 /**
  * One thing a call plays that has a volume of its own: a user's voice ([MatrixRtcStreamKind.MICROPHONE]) or the audio of
- * their screen share ([MatrixRtcStreamKind.SCREEN_SHARE_AUDIO]).
+ * their screen share ([MatrixRtcStreamKind.SCREEN_SHARE_AUDIO]; Lattice: of a second or third share,
+ * [MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_2] and [MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_3], each its own).
  *
  * By user rather than by member: a member id is new at every join, and a volume is kept from call to call.
  */
@@ -24,13 +25,7 @@ data class MatrixRtcPlaybackSource(
 ) {
     companion object {
         /** What a tile's volume is about: a person tile's voice, a share tile's audio. */
-        fun of(userId: UserId, tileKind: MatrixRtcTileKind) = MatrixRtcPlaybackSource(
-            userId = userId,
-            kind = when (tileKind) {
-                MatrixRtcTileKind.PERSON -> MatrixRtcStreamKind.MICROPHONE
-                MatrixRtcTileKind.SCREEN_SHARE -> MatrixRtcStreamKind.SCREEN_SHARE_AUDIO
-            },
-        )
+        fun of(userId: UserId, tileKind: MatrixRtcTileKind) = MatrixRtcPlaybackSource(userId = userId, kind = tileKind.audioStreamKind)
     }
 }
 

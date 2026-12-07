@@ -47,7 +47,9 @@ import androidx.compose.ui.unit.dp
 import io.element.android.call.api.ElementCallRoomMember
 import io.element.android.call.api.ElementCallShareViewer
 import io.element.android.call.api.ElementCallStageLayout
+import io.element.android.call.api.rtc.MatrixRtcVideoFrame
 import io.element.android.call.api.rtc.id.UserId
+import io.element.android.call.api.rtc.screenShareTileOf
 import io.element.android.call.ui.preview.ElementCallPreview
 import io.element.android.call.ui.preview.PreviewsDayNight
 import io.element.android.call.ui.theme.ElementCallAvatar
@@ -106,7 +108,7 @@ internal fun UnwatchedShare(
                     contentPadding = if (isCompact) PaddingValues(horizontal = 14.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
                     modifier = Modifier
                         .heightIn(min = if (isCompact) 32.dp else 40.dp)
-                        .testTag(ElementCallTestTags.watchStream(tile.memberId)),
+                        .testTag(ElementCallTestTags.watchStream(tile.shareKey)),
                 ) {
                     Text(
                         text = stringResource(R.string.element_call_watch_stream),
@@ -237,14 +239,14 @@ internal fun ShareWatchControls(
             ShareViewersPill(
                 count = tile.viewers.size,
                 onClick = onShowViewers,
-                modifier = Modifier.testTag(ElementCallTestTags.shareViewers(tile.memberId)),
+                modifier = Modifier.testTag(ElementCallTestTags.shareViewers(tile.shareKey)),
             )
         }
         if (showsStop) {
             StopWatchingButton(
                 isLabelled = isLarge,
                 onClick = onStopWatching,
-                modifier = Modifier.testTag(ElementCallTestTags.stopWatching(tile.memberId)),
+                modifier = Modifier.testTag(ElementCallTestTags.stopWatching(tile.shareKey)),
             )
         }
     }
@@ -415,6 +417,67 @@ open class WatchingElementCallScreenStatePreviewParam : PreviewParameterProvider
                 shareViewers = mapOf(A_REMOTE_MEMBER_ID to listOf(ElementCallShareViewer(aCrowdParticipant(3).userId, isOlderApp = false))),
             ),
         )
+}
+
+@PreviewsDayNight
+@Composable
+internal fun ElementCallScreenTwoSharesPreview(@PreviewParameter(TwoSharesElementCallScreenStatePreviewParam::class) state: ElementCallScreenState) =
+    ElementCallPreview {
+        ElementCallScreen(state = state)
+    }
+
+/** Lattice: one person sharing two screens at once (spec-multistream), with made-up people. */
+open class TwoSharesElementCallScreenStatePreviewParam : PreviewParameterProvider<ElementCallScreenState> {
+    override val values: Sequence<ElementCallScreenState>
+        get() = sequenceOf(
+            // Both of Ada's screens watched, side by side in the grid, each named for which it is and counting its own viewers.
+            aTwoSharesState(
+                watchedShares = setOf(A_REMOTE_MEMBER_ID, "$A_REMOTE_MEMBER_ID#2"),
+                shareViewers = mapOf(
+                    A_REMOTE_MEMBER_ID to listOf(
+                        ElementCallShareViewer(aLocalParticipant().userId, isOlderApp = false),
+                        ElementCallShareViewer(aCrowdParticipant(1).userId, isOlderApp = false),
+                        ElementCallShareViewer(aCrowdParticipant(2).userId, isOlderApp = true),
+                    ),
+                    "$A_REMOTE_MEMBER_ID#2" to listOf(
+                        ElementCallShareViewer(aLocalParticipant().userId, isOlderApp = false),
+                        ElementCallShareViewer(aCrowdParticipant(2).userId, isOlderApp = true),
+                    ),
+                ),
+            ),
+            // The first watched, the second not: Watch stream on the second only.
+            aTwoSharesState(
+                watchedShares = setOf(A_REMOTE_MEMBER_ID),
+                shareViewers = mapOf(
+                    A_REMOTE_MEMBER_ID to listOf(ElementCallShareViewer(aLocalParticipant().userId, isOlderApp = false)),
+                    "$A_REMOTE_MEMBER_ID#2" to listOf(ElementCallShareViewer(aCrowdParticipant(1).userId, isOlderApp = false)),
+                ),
+            ),
+            // The automatic layout: the shares in the spotlight, the second not watched.
+            aTwoSharesState(
+                watchedShares = setOf(A_REMOTE_MEMBER_ID),
+                shareViewers = mapOf(A_REMOTE_MEMBER_ID to listOf(ElementCallShareViewer(aLocalParticipant().userId, isOlderApp = false))),
+                stageLayout = ElementCallStageLayout.AUTOMATIC,
+            ),
+        )
+
+    private fun aTwoSharesState(
+        watchedShares: Set<String>,
+        shareViewers: Map<String, List<ElementCallShareViewer>>,
+        stageLayout: ElementCallStageLayout = ElementCallStageLayout.EQUAL_GRID,
+    ) = anElementCallScreenState(
+        memberCount = 4,
+        participants = listOf(aLocalParticipant(), aRemoteTwoSharesParticipant(), aCrowdParticipant(1), aCrowdParticipant(2)),
+        // Ada's camera and the shares watched, as the presenter opens them: a share not watched has none.
+        videoFrames = watchedShares.associate { key ->
+            val share = screenShareTileOf(key)
+            "${share.memberId}#${share.kind.videoStreamKind}" to emptyFlow<MatrixRtcVideoFrame>()
+        } + (A_REMOTE_MEMBER_ID to emptyFlow()),
+        roomMembers = WATCH_PREVIEW_MEMBERS,
+        stageLayout = stageLayout,
+        watchedShares = watchedShares,
+        shareViewers = shareViewers,
+    )
 }
 
 /** Made-up names for the watching previews. */

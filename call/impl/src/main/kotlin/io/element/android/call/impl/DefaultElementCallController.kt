@@ -63,12 +63,12 @@ import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcSignallingHealth
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcTileId
-import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import io.element.android.call.api.rtc.MatrixRtcVideoConstraints
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
 import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
 import io.element.android.call.api.rtc.id.UserId
+import io.element.android.call.api.rtc.shareKey
 import io.element.android.call.impl.analytics.ElementCallAnalyticsReporter
 import io.element.android.call.impl.analytics.FailureReport
 import io.element.android.call.impl.analytics.callKindOf
@@ -726,10 +726,10 @@ internal class DefaultElementCallController(
 
     override fun setScreenShareChosen(chosen: Boolean) = storedPreferences.setScreenShareChosen(chosen)
 
-    override fun setWatching(memberId: String, watching: Boolean) {
+    override fun setWatching(shareKey: String, watching: Boolean) {
         val coordinator = watchCoordinator.value ?: return
-        Timber.i("ElementCall: ${if (watching) "watching" else "stopped watching"} the screen share of $memberId")
-        if (watching) coordinator.watch(memberId) else coordinator.stopWatching(memberId)
+        Timber.i("ElementCall: ${if (watching) "watching" else "stopped watching"} the screen share $shareKey")
+        if (watching) coordinator.watch(shareKey) else coordinator.stopWatching(shareKey)
     }
 
     /** Lattice: the call follows the stored preference, see [followWatching]. */
@@ -1087,15 +1087,16 @@ internal class DefaultElementCallController(
         coroutineScope {
             val coordinator = watchCoordinator.filterNotNull().first()
             launch(start = CoroutineStart.UNDISPATCHED) {
-                val remoteSharers = call.tiles
+                // Lattice: every share of a member, by share key: their first by their member id, a second as `<member id>#2`.
+                val remoteShares = call.tiles
                     .map { roster ->
                         roster.order
-                            .filter { it.id.kind == MatrixRtcTileKind.SCREEN_SHARE && it.id.memberId != call.localMemberId }
-                            .mapTo(mutableSetOf()) { it.id.memberId }
+                            .filter { it.id.memberId != call.localMemberId }
+                            .mapNotNullTo(mutableSetOf()) { it.id.shareKey }
                     }
                     .distinctUntilChanged()
-                combine(remoteSharers, call.isScreenSharing) { sharers, isSharing -> sharers to isSharing }
-                    .collect { (sharers, isSharing) -> coordinator.setShares(sharers, ownSharerId = call.localMemberId.takeIf { isSharing }) }
+                combine(remoteShares, call.isScreenSharing) { shares, isSharing -> shares to isSharing }
+                    .collect { (shares, isSharing) -> coordinator.setShares(shares, ownSharerId = call.localMemberId.takeIf { isSharing }) }
             }
             coordinator.outcome.map { it.watchedShares }.distinctUntilChanged().collect { call.setWatchedShares(it) }
         }

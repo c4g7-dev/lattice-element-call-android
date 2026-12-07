@@ -144,8 +144,8 @@ fun rememberElementCallScreenState(
     var fullscreenTileId by rememberSaveable { mutableStateOf<String?>(null) }
     // The tile whose volume sheet is open. Saved like a settings sheet, and closed when its tile leaves.
     var volumeTileId by rememberSaveable { mutableStateOf<String?>(null) }
-    // Lattice: the share whose viewers are listed, by its sharer's member id, ours included; closed when the share ends.
-    var viewersOfMemberId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Lattice: the share whose viewers are listed, by its share key, ours included (our member id); closed when the share ends.
+    var viewersOfShareKey by rememberSaveable { mutableStateOf<String?>(null) }
     val ownMemberId = current?.ownTile?.id?.memberId
     val ownShareViewers = current?.takeIf { it.isScreenSharing }?.let { snapshot ->
         ownMemberId?.let { snapshot.shareViewers[it] }.orEmpty().toCallShareViewers(snapshot.roomMembers, snapshot.ownTile?.userId)
@@ -174,10 +174,10 @@ fun rememberElementCallScreenState(
     LaunchedEffect(tiles, ownShareViewers != null) {
         if (volumeTileId != null && tiles.none { it.tileId == volumeTileId && !it.isUnwatchedShare }) volumeTileId = null
         // Lattice: the list of viewers goes with its share, ours or a tile's.
-        val viewersOf = viewersOfMemberId
+        val viewersOf = viewersOfShareKey
         val isOwnShare = viewersOf == ownMemberId && ownShareViewers != null
-        val isTileShare = tiles.any { it.isScreenShare && it.memberId == viewersOf }
-        if (viewersOf != null && !isOwnShare && !isTileShare) viewersOfMemberId = null
+        val isTileShare = tiles.any { it.isScreenShare && it.shareKey == viewersOf }
+        if (viewersOf != null && !isOwnShare && !isTileShare) viewersOfShareKey = null
         // Lattice: a share not watched has no fullscreen: Stop watching there takes it back to the stage.
         if (fullscreenTileId != null && tiles.none { it.tileId == fullscreenTileId && !it.isUnwatchedShare }) {
             fullscreenTileId = null
@@ -261,18 +261,18 @@ fun rememberElementCallScreenState(
                 }
             }
             ElementCallScreenEvent.DismissTileVolume -> volumeTileId = null
-            is ElementCallScreenEvent.WatchShare -> controller.setWatching(event.memberId, watching = true)
+            is ElementCallScreenEvent.WatchShare -> controller.setWatching(event.shareKey, watching = true)
             is ElementCallScreenEvent.StopWatchingShare -> {
                 // From the long-press sheet too, which has nothing left to set once nothing is received.
-                if (tiles.any { it.tileId == volumeTileId && it.memberId == event.memberId }) volumeTileId = null
-                controller.setWatching(event.memberId, watching = false)
+                if (tiles.any { it.tileId == volumeTileId && it.isScreenShare && it.shareKey == event.shareKey }) volumeTileId = null
+                controller.setWatching(event.shareKey, watching = false)
             }
             is ElementCallScreenEvent.ShowShareViewers -> {
                 // A tap on the eye, not the first half of a tap on the stage.
                 pendingTap.cancel()
-                viewersOfMemberId = event.memberId
+                viewersOfShareKey = event.shareKey
             }
-            ElementCallScreenEvent.DismissShareViewers -> viewersOfMemberId = null
+            ElementCallScreenEvent.DismissShareViewers -> viewersOfShareKey = null
             is ElementCallScreenEvent.SetWatchStreamsAutomatically -> controller.setWatchStreamsAutomatically(event.automatic)
             is ElementCallScreenEvent.SetPlaybackVolume -> controller.setPlaybackVolume(event.source, event.volume)
             ElementCallScreenEvent.StartScreenShare -> {
@@ -437,8 +437,8 @@ fun rememberElementCallScreenState(
         volumeTile = volumeTileId?.let { id -> tiles.firstOrNull { it.tileId == id && !it.isLocal } },
         isDeveloperModeEnabled = controller.isDeveloperModeEnabled,
         ownShareViewers = ownShareViewers ?: persistentListOf(),
-        shownShareViewers = viewersOfMemberId?.let { memberId ->
-            if (memberId == ownMemberId) ownShareViewers else tiles.firstOrNull { it.isScreenShare && it.memberId == memberId }?.viewers
+        shownShareViewers = viewersOfShareKey?.let { shareKey ->
+            if (shareKey == ownMemberId) ownShareViewers else tiles.firstOrNull { it.isScreenShare && it.shareKey == shareKey }?.viewers
         },
         eventSink = ::handleEvent,
     )
@@ -472,7 +472,7 @@ internal fun ElementCallSnapshot.callTiles(): ImmutableList<CallTileData> {
         ref.toCallTileData(roster.detail[ref.id], roomMembers, isFrontCamera = isFrontCamera, isMissingKeys = ref.id.memberId in membersMissingKeys)
             .withWatching(watchedShares, shareViewers, roomMembers, ownUserId = ownTile?.userId)
     }
-    return (listOfNotNull(own, connection.ringingCallee(roomMembers)) + ranked).showingHands(!isOneToOne).toImmutableList()
+    return (listOfNotNull(own, connection.ringingCallee(roomMembers)) + ranked).numberingShares().showingHands(!isOneToOne).toImmutableList()
 }
 
 /** The callee a DM call is ringing, in the slot their tile will take at pickup (030 R15, R21). */

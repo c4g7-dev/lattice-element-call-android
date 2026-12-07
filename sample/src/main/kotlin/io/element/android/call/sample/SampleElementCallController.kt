@@ -192,7 +192,7 @@ class SampleElementCallController(
     }
 
     // Lattice: the sample's fake call has no remote shares to watch.
-    override fun setWatching(memberId: String, watching: Boolean) = Unit
+    override fun setWatching(shareKey: String, watching: Boolean) = Unit
 
     override fun setWatchStreamsAutomatically(automatic: Boolean) {
         preferences.value = preferences.value.copy(watchStreamsAutomatically = automatic)

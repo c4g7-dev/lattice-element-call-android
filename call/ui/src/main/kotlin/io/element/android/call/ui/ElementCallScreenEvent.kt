@@ -91,14 +91,17 @@ sealed interface ElementCallScreenEvent {
 
     data object DismissTileVolume : ElementCallScreenEvent
 
-    /** Lattice: Watch stream, on a remote share not watched: its picture and its sound are received. */
-    data class WatchShare(val memberId: String) : ElementCallScreenEvent
+    /**
+     * Lattice: Watch stream, on a remote share not watched: its picture and its sound are received. [shareKey] is
+     * [CallTileData.shareKey]: the sharer's member id for their first share, `<member id>#2` for a second.
+     */
+    data class WatchShare(val shareKey: String) : ElementCallScreenEvent
 
-    /** Lattice: Stop watching, on a watched remote share: nothing of it is received, until Watch stream. */
-    data class StopWatchingShare(val memberId: String) : ElementCallScreenEvent
+    /** Lattice: Stop watching, on a watched remote share ([CallTileData.shareKey]): nothing of it is received, until Watch stream. */
+    data class StopWatchingShare(val shareKey: String) : ElementCallScreenEvent
 
-    /** Lattice: the eye and count of the share of [memberId], ours included: who sees it. */
-    data class ShowShareViewers(val memberId: String) : ElementCallScreenEvent
+    /** Lattice: the eye and count of the share [shareKey] ([CallTileData.shareKey]), ours included: who sees it. */
+    data class ShowShareViewers(val shareKey: String) : ElementCallScreenEvent
 
     data object DismissShareViewers : ElementCallScreenEvent
 

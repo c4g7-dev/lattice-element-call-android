@@ -139,6 +139,10 @@ internal fun FfiStreamKind.map(): MatrixRtcStreamKind = when (this) {
     FfiStreamKind.SCREEN_SHARE -> MatrixRtcStreamKind.SCREEN_SHARE
     FfiStreamKind.SCREEN_SHARE_AUDIO -> MatrixRtcStreamKind.SCREEN_SHARE_AUDIO
     FfiStreamKind.DATA -> MatrixRtcStreamKind.DATA
+    FfiStreamKind.SCREEN_SHARE2 -> MatrixRtcStreamKind.SCREEN_SHARE_2
+    FfiStreamKind.SCREEN_SHARE3 -> MatrixRtcStreamKind.SCREEN_SHARE_3
+    FfiStreamKind.SCREEN_SHARE_AUDIO2 -> MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_2
+    FfiStreamKind.SCREEN_SHARE_AUDIO3 -> MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_3
 }
 
 internal fun MatrixRtcStreamKind.map(): FfiStreamKind = when (this) {
@@ -147,16 +151,24 @@ internal fun MatrixRtcStreamKind.map(): FfiStreamKind = when (this) {
     MatrixRtcStreamKind.SCREEN_SHARE -> FfiStreamKind.SCREEN_SHARE
     MatrixRtcStreamKind.SCREEN_SHARE_AUDIO -> FfiStreamKind.SCREEN_SHARE_AUDIO
     MatrixRtcStreamKind.DATA -> FfiStreamKind.DATA
+    MatrixRtcStreamKind.SCREEN_SHARE_2 -> FfiStreamKind.SCREEN_SHARE2
+    MatrixRtcStreamKind.SCREEN_SHARE_3 -> FfiStreamKind.SCREEN_SHARE3
+    MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_2 -> FfiStreamKind.SCREEN_SHARE_AUDIO2
+    MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_3 -> FfiStreamKind.SCREEN_SHARE_AUDIO3
 }
 
 internal fun FfiTileKind.map(): MatrixRtcTileKind = when (this) {
     FfiTileKind.PERSON -> MatrixRtcTileKind.PERSON
     FfiTileKind.SCREEN_SHARE -> MatrixRtcTileKind.SCREEN_SHARE
+    FfiTileKind.SCREEN_SHARE2 -> MatrixRtcTileKind.SCREEN_SHARE_2
+    FfiTileKind.SCREEN_SHARE3 -> MatrixRtcTileKind.SCREEN_SHARE_3
 }
 
 internal fun MatrixRtcTileKind.map(): FfiTileKind = when (this) {
     MatrixRtcTileKind.PERSON -> FfiTileKind.PERSON
     MatrixRtcTileKind.SCREEN_SHARE -> FfiTileKind.SCREEN_SHARE
+    MatrixRtcTileKind.SCREEN_SHARE_2 -> FfiTileKind.SCREEN_SHARE2
+    MatrixRtcTileKind.SCREEN_SHARE_3 -> FfiTileKind.SCREEN_SHARE3
 }
 
 internal fun FfiTileId.map() = MatrixRtcTileId(memberId = memberId, kind = kind.map())

@@ -199,8 +199,8 @@ class FakeElementCallController(
         preferences.value = preferences.value.copy(hasChosenScreenShare = chosen)
     }
 
-    override fun setWatching(memberId: String, watching: Boolean) {
-        watchingCalls += memberId to watching
+    override fun setWatching(shareKey: String, watching: Boolean) {
+        watchingCalls += shareKey to watching
     }
 
     override fun setWatchStreamsAutomatically(automatic: Boolean) {

@@ -168,11 +168,12 @@ interface ElementCallController {
     fun setScreenShareChosen(chosen: Boolean)
 
     /**
-     * Lattice: Watch stream or Stop watching, for the screen share of [memberId]: its picture and its sound are received, or
-     * no longer. Stopping sticks for that share whatever the automatic rules say. Nothing for our own share, or a member
-     * not sharing.
+     * Lattice: Watch stream or Stop watching, for the screen share [shareKey] ([io.element.android.call.api.rtc.shareKey]: its
+     * sharer's member id for their first share, `<member id>#2` for a second): its picture and its sound are received, or no
+     * longer. Stopping sticks for that share whatever the automatic rules say; each share of a member is watched on its own.
+     * Nothing for our own share, or a share not running.
      */
-    fun setWatching(memberId: String, watching: Boolean)
+    fun setWatching(shareKey: String, watching: Boolean)
 
     /**
      * Lattice: whether other people's shares are watched as they start, at once and in every later call. Turned on, the

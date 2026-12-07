@@ -8,12 +8,14 @@
 package io.element.android.call.impl.rtc
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.id.UserId
 import org.junit.Test
 import org.matrix.rtc.FfiCallTile
 import org.matrix.rtc.FfiConnectionState
+import org.matrix.rtc.FfiStreamKind
 import org.matrix.rtc.FfiTileId
 import org.matrix.rtc.FfiTileKind
 import org.matrix.rtc.FfiTileRef
@@ -45,6 +47,31 @@ class TileRosterMapperTest {
         assertThat(roster.ranked.map { it.id.kind }).containsExactly(MatrixRtcTileKind.SCREEN_SHARE, MatrixRtcTileKind.PERSON).inOrder()
         assertThat(roster.ranked.map { it.isHero }).containsExactly(true, false).inOrder()
         assertThat(roster.ranked.map { it.hasVideo }).containsExactly(true, false).inOrder()
+    }
+
+    /** Lattice: a member's second and third shares are tiles of their own, after their first. */
+    @Test
+    fun `a sharer's further shares are told apart by kind`() {
+        val roster = FfiTileRoster(
+            order = listOf(aRef("A", FfiTileKind.SCREEN_SHARE, hero = true), aRef("A", FfiTileKind.SCREEN_SHARE3, hero = true), aRef("A")),
+            detail = listOf(anFfiTile("A", FfiTileKind.SCREEN_SHARE3, hero = true), anFfiTile("A", FfiTileKind.SCREEN_SHARE, hero = true), anFfiTile("A")),
+        ).map()
+
+        assertThat(roster.ranked.map { it.id.kind })
+            .containsExactly(MatrixRtcTileKind.SCREEN_SHARE, MatrixRtcTileKind.SCREEN_SHARE_3, MatrixRtcTileKind.PERSON)
+            .inOrder()
+        assertThat(roster.ranked.map { it.id.kind.videoStreamKind })
+            .containsExactly(MatrixRtcStreamKind.SCREEN_SHARE, MatrixRtcStreamKind.SCREEN_SHARE_3, MatrixRtcStreamKind.CAMERA)
+            .inOrder()
+        assertThat(MatrixRtcTileKind.SCREEN_SHARE_2.map()).isEqualTo(FfiTileKind.SCREEN_SHARE2)
+    }
+
+    @Test
+    fun `every kind crosses both ways unchanged`() {
+        FfiTileKind.entries.forEach { assertThat(it.map().map()).isEqualTo(it) }
+        FfiStreamKind.entries.forEach { assertThat(it.map().map()).isEqualTo(it) }
+        assertThat(MatrixRtcStreamKind.entries.map { it.map() }).containsExactlyElementsIn(FfiStreamKind.entries)
+        assertThat(FfiStreamKind.SCREEN_SHARE_AUDIO2.map()).isEqualTo(MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_2)
     }
 
     @Test

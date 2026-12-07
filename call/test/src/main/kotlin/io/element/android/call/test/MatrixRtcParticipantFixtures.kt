@@ -65,7 +65,7 @@ fun aTile(
     hasVideo: Boolean = true,
     isMicrophoneMuted: Boolean = false,
     isSpeaking: Boolean = false,
-    isHero: Boolean = kind == MatrixRtcTileKind.SCREEN_SHARE,
+    isHero: Boolean = kind.isScreenShare,
     /** The hand's place in the queue; null while it is down. */
     handPosition: Int? = null,
     connection: MatrixRtcConnectionState = MatrixRtcConnectionState.CONNECTED,

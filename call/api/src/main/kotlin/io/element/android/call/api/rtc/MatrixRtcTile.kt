@@ -19,6 +19,12 @@ import io.element.android.call.api.rtc.id.UserId
 enum class MatrixRtcTileKind {
     PERSON,
     SCREEN_SHARE,
+
+    /** Lattice: a member's second screen share, a tile of its own after their first. */
+    SCREEN_SHARE_2,
+
+    /** Lattice: a member's third screen share. */
+    SCREEN_SHARE_3,
     ;
 
     /** The stream this kind of tile draws: what [MatrixRtcMediaSession.videoFrames] and [MatrixRtcMediaSession.setVideoConstraints] take. */
@@ -26,7 +32,34 @@ enum class MatrixRtcTileKind {
         get() = when (this) {
             PERSON -> MatrixRtcStreamKind.CAMERA
             SCREEN_SHARE -> MatrixRtcStreamKind.SCREEN_SHARE
+            SCREEN_SHARE_2 -> MatrixRtcStreamKind.SCREEN_SHARE_2
+            SCREEN_SHARE_3 -> MatrixRtcStreamKind.SCREEN_SHARE_3
         }
+
+    /** What this kind of tile plays: a person's voice, a share's sound. */
+    val audioStreamKind: MatrixRtcStreamKind
+        get() = when (this) {
+            PERSON -> MatrixRtcStreamKind.MICROPHONE
+            SCREEN_SHARE -> MatrixRtcStreamKind.SCREEN_SHARE_AUDIO
+            SCREEN_SHARE_2 -> MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_2
+            SCREEN_SHARE_3 -> MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_3
+        }
+
+    /** Lattice: a screen share, whichever its number. */
+    val isScreenShare: Boolean get() = this != PERSON
+
+    /** Lattice: which of its member's shares this is, 1 to 3; null for a person. */
+    val screenShareNumber: Int? get() = videoStreamKind.screenShareNumber
+
+    companion object {
+        /** Lattice: the tile of share [number], 1 to [MatrixRtcStreamKind.MAX_SCREEN_SHARES]; null for any other number. */
+        fun screenShare(number: Int): MatrixRtcTileKind? = when (number) {
+            1 -> SCREEN_SHARE
+            2 -> SCREEN_SHARE_2
+            3 -> SCREEN_SHARE_3
+            else -> null
+        }
+    }
 }
 
 /**
@@ -41,7 +74,33 @@ data class MatrixRtcTileId(
 )
 
 /**
- * One renderable stream, as the core ranks it. A member sharing their screen is two tiles.
+ * Lattice: how a screen share is named where shares are keyed by one string ([io.element.android.call.api.ElementCallSnapshot.watchedShares],
+ * [io.element.android.call.api.ElementCallSnapshot.shareViewers], [io.element.android.call.api.ElementCallController.setWatching],
+ * [MatrixRtcMediaSession.setWatchedShares]): its sharer's member id for their first share, as when a member had one share
+ * at most, and `<member id>#2` or `#3` for a second or third. Null for a person tile.
+ */
+val MatrixRtcTileId.shareKey: String?
+    get() = kind.screenShareNumber?.let { screenShareKey(memberId, it) }
+
+/** Lattice: the key of share [number] of [memberId], see [shareKey]. */
+fun screenShareKey(memberId: String, number: Int): String = if (number == 1) memberId else "$memberId$SHARE_NUMBER_SEPARATOR$number"
+
+/**
+ * Lattice: the share tile a [shareKey] names. A member id is never taken for a further share: the core mints them as hex,
+ * so only a key made by [screenShareKey] ends in `#2` or `#3`.
+ */
+fun screenShareTileOf(shareKey: String): MatrixRtcTileId {
+    val number = shareKey.substringAfterLast(SHARE_NUMBER_SEPARATOR, missingDelimiterValue = "").toIntOrNull()
+    val kind = number?.takeIf { it > 1 }?.let { MatrixRtcTileKind.screenShare(it) }
+        ?: return MatrixRtcTileId(shareKey, MatrixRtcTileKind.SCREEN_SHARE)
+    return MatrixRtcTileId(shareKey.substringBeforeLast(SHARE_NUMBER_SEPARATOR), kind)
+}
+
+private const val SHARE_NUMBER_SEPARATOR = '#'
+
+/**
+ * One renderable stream, as the core ranks it. A member sharing their screen is two tiles, and one more for each further
+ * share.
  */
 data class MatrixRtcTile(
     val id: MatrixRtcTileId,

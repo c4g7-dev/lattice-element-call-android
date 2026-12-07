@@ -161,7 +161,7 @@ class SampleCallController(private val context: Context, private val scope: Coro
 
     override fun setScreenShareChosen(chosen: Boolean) = target.setScreenShareChosen(chosen)
 
-    override fun setWatching(memberId: String, watching: Boolean) = target.setWatching(memberId, watching)
+    override fun setWatching(shareKey: String, watching: Boolean) = target.setWatching(shareKey, watching)
 
     override fun setWatchStreamsAutomatically(automatic: Boolean) = target.setWatchStreamsAutomatically(automatic)
 

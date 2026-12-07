@@ -32,7 +32,6 @@ import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcTileId
-import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcTileRef
 import io.element.android.call.api.rtc.MatrixRtcTileRoster
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
@@ -40,6 +39,8 @@ import io.element.android.call.api.rtc.MatrixRtcVideoConstraints
 import io.element.android.call.api.rtc.MatrixRtcVideoFrame
 import io.element.android.call.api.rtc.MatrixRtcVoiceGate
 import io.element.android.call.api.rtc.MatrixRtcVoiceMeter
+import io.element.android.call.api.rtc.screenShareKey
+import io.element.android.call.api.rtc.shareKey
 import io.element.android.call.impl.rtc.media.AudioCapture
 import io.element.android.call.impl.rtc.media.AudioFormat
 import io.element.android.call.impl.rtc.media.AudioPlayback
@@ -656,15 +657,22 @@ internal class RustMatrixRtcMediaSession(
             }
             // Not only a replaced track: a share's audio can start after its tile is up, with no roster push to say
             // so, and this is then the only word of it.
-            MatrixRtcStreamKind.SCREEN_SHARE_AUDIO -> MatrixRtcStreamRef(memberId, kind).let { ref ->
+            MatrixRtcStreamKind.SCREEN_SHARE_AUDIO,
+            MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_2,
+            MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_3,
+            -> MatrixRtcStreamRef(memberId, kind).let { ref ->
                 if (ref in wantedPlayback) {
-                    Timber.i("MatrixRTC: the screen share of $memberId has audio, playing it")
+                    Timber.i("MatrixRTC: the screen share ${kind.screenShareNumber} of $memberId has audio, playing it")
                     audioPlayback.stop(ref)
                     playbackClaims.remove(ref)
                     playAudioOf(ref)
                 }
             }
-            MatrixRtcStreamKind.CAMERA, MatrixRtcStreamKind.SCREEN_SHARE -> trackReplacements[MatrixRtcStreamRef(memberId, kind)]?.let {
+            MatrixRtcStreamKind.CAMERA,
+            MatrixRtcStreamKind.SCREEN_SHARE,
+            MatrixRtcStreamKind.SCREEN_SHARE_2,
+            MatrixRtcStreamKind.SCREEN_SHARE_3,
+            -> trackReplacements[MatrixRtcStreamRef(memberId, kind)]?.let {
                 Timber.i("MatrixRTC: reopening the $kind of $memberId on its new track")
                 it.update { generation -> generation + 1 }
             }
@@ -677,7 +685,7 @@ internal class RustMatrixRtcMediaSession(
      * is opened afresh. A voice is not: its member's tile says when it is gone.
      */
     private fun closeStream(memberId: String, kind: MatrixRtcStreamKind) {
-        if (kind != MatrixRtcStreamKind.SCREEN_SHARE_AUDIO) return
+        if (!kind.isScreenShareAudio) return
         val ref = MatrixRtcStreamRef(memberId, kind)
         if (playbackClaims.remove(ref)) audioPlayback.stop(ref)
     }
@@ -724,22 +732,25 @@ internal class RustMatrixRtcMediaSession(
         Timber.w(it, "MatrixRTC: could not set video constraints for $memberId")
     }
 
-    /** Lattice: the remote shares we watch, by member id; nothing until the controller says. See [setWatchedShares]. */
+    /** Lattice: the remote shares we watch, by share key; nothing until the controller says. See [setWatchedShares]. */
     private val watchedShares = MutableStateFlow<Set<String>>(emptySet())
 
-    override fun setWatchedShares(memberIds: Set<String>) {
-        watchedShares.value = memberIds
+    override fun setWatchedShares(shareKeys: Set<String>) {
+        watchedShares.value = shareKeys
     }
 
-    /** Lattice: a remote share's picture or sound that nobody here watches. */
-    private fun isReleasedShare(ref: MatrixRtcStreamRef): Boolean =
-        ref.memberId != localMemberId && ref.kind in SHARE_KINDS && ref.memberId !in watchedShares.value
+    /** Lattice: a remote share's picture or sound that nobody here watches, whichever share of its member it is. */
+    private fun isReleasedShare(ref: MatrixRtcStreamRef): Boolean {
+        if (ref.memberId == localMemberId) return false
+        val number = ref.kind.screenShareNumber ?: return false
+        return screenShareKey(ref.memberId, number) !in watchedShares.value
+    }
 
     /**
      * Lattice: every remote member's share released from the moment they are in the roster, before they share at all: the
      * core keeps a member's constraints and applies them as the stream is subscribed, so an unwatched share is never
      * forwarded. Watched, the picture goes back to what its tile last asked for, or to the SFU's choice until it asks, and
-     * the sound is let through.
+     * the sound is let through. Each of a member's shares, the first, second and third, on its own.
      */
     private fun followWatching() {
         callScope.launch {
@@ -749,15 +760,19 @@ internal class RustMatrixRtcMediaSession(
             combine(remoteMembers, watchedShares) { members, watched -> members to watched }
                 .collect { (members, watched) ->
                     for (memberId in members) {
-                        val isWatched = memberId in watched
-                        runCatchingExceptions {
-                            constraintsMutex.withLock {
-                                val video = MatrixRtcStreamRef(memberId, MatrixRtcStreamKind.SCREEN_SHARE)
-                                val audio = MatrixRtcStreamRef(memberId, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO)
-                                applyConstraints(video, if (isWatched) requestedConstraints[video] ?: RECEIVED else MatrixRtcVideoConstraints.Released)
-                                applyConstraints(audio, if (isWatched) RECEIVED else MatrixRtcVideoConstraints.Released)
+                        for ((number, videoKind, audioKind) in SHARE_STREAMS) {
+                            val isWatched = screenShareKey(memberId, number) in watched
+                            val video = MatrixRtcStreamRef(memberId, videoKind)
+                            val audio = MatrixRtcStreamRef(memberId, audioKind)
+                            runCatchingExceptions {
+                                constraintsMutex.withLock {
+                                    applyConstraints(video, if (isWatched) requestedConstraints[video] ?: RECEIVED else MatrixRtcVideoConstraints.Released)
+                                    applyConstraints(audio, if (isWatched) RECEIVED else MatrixRtcVideoConstraints.Released)
+                                }
+                            }.onFailure {
+                                Timber.w(it, "MatrixRTC: could not ${if (isWatched) "watch" else "release"} the share $number of $memberId")
                             }
-                        }.onFailure { Timber.w(it, "MatrixRTC: could not ${if (isWatched) "watch" else "release"} the share of $memberId") }
+                        }
                     }
                 }
         }
@@ -1170,22 +1185,14 @@ internal fun streamsToPoll(composed: Collection<MatrixRtcTileId>, withMicrophone
 
 /**
  * What we try to play: the voice of every remote person tile in the order and the audio of every remote screen share
- * tile. Whether they have a microphone, or the share any audio, opening it tells us.
+ * tile, each share of a member its own. Whether they have a microphone, or the share any audio, opening it tells us.
  */
 internal fun playbackCandidates(order: List<MatrixRtcTileRef>, localMemberId: String, watchedShares: Set<String>): Set<MatrixRtcStreamRef> =
     order
         .filter { it.id.memberId != localMemberId }
         // Lattice: a share nobody here watches is not heard either.
-        .filter { it.id.kind != MatrixRtcTileKind.SCREEN_SHARE || it.id.memberId in watchedShares }
-        .mapTo(mutableSetOf()) {
-            MatrixRtcStreamRef(
-                memberId = it.id.memberId,
-                kind = when (it.id.kind) {
-                    MatrixRtcTileKind.PERSON -> MatrixRtcStreamKind.MICROPHONE
-                    MatrixRtcTileKind.SCREEN_SHARE -> MatrixRtcStreamKind.SCREEN_SHARE_AUDIO
-                },
-            )
-        }
+        .filter { tile -> tile.id.shareKey.let { it == null || it in watchedShares } }
+        .mapTo(mutableSetOf()) { MatrixRtcStreamRef(memberId = it.id.memberId, kind = it.id.kind.audioStreamKind) }
 
 /** Lattice: what one of our video tracks sends, as the core reports it, layer by layer. */
 private fun FfiSendStats.toSendStats() = MatrixRtcSendStats(
@@ -1207,8 +1214,12 @@ private fun FfiSendStats.toSendStats() = MatrixRtcSendStats(
     },
 )
 
-/** Lattice: a share's picture and its sound, both released while it is not watched. */
-private val SHARE_KINDS = setOf(MatrixRtcStreamKind.SCREEN_SHARE, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO)
+/** Lattice: each share number with its picture and its sound, which are released together while it is not watched. */
+private val SHARE_STREAMS = (1..MatrixRtcStreamKind.MAX_SCREEN_SHARES).mapNotNull { number ->
+    val video = MatrixRtcStreamKind.screenShare(number) ?: return@mapNotNull null
+    val audio = MatrixRtcStreamKind.screenShareAudio(number) ?: return@mapNotNull null
+    Triple(number, video, audio)
+}
 
 /** Lattice: received, at the size the SFU picks: a share's sound, and a watched picture before its tile has asked. */
 private val RECEIVED = MatrixRtcVideoConstraints(isEnabled = true, isVisible = true, widthPx = 0, heightPx = 0)

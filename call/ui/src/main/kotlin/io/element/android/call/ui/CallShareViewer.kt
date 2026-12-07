@@ -56,10 +56,11 @@ internal fun CallTileData.withWatching(
     ownUserId: UserId?,
 ): CallTileData {
     if (!isScreenShare || isLocal) return this
-    val isWatched = watchedShares == null || memberId in watchedShares
+    // Each of a member's shares on its own, by its share key.
+    val isWatched = watchedShares == null || shareKey in watchedShares
     return copy(
         isUnwatchedShare = !isWatched,
         hasVideo = hasVideo && isWatched,
-        viewers = shareViewers[memberId].orEmpty().toCallShareViewers(roomMembers, ownUserId),
+        viewers = shareViewers[shareKey].orEmpty().toCallShareViewers(roomMembers, ownUserId),
     )
 }
