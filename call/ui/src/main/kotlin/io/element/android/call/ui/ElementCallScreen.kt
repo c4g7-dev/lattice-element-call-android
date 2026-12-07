@@ -16,16 +16,12 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -157,7 +153,7 @@ fun ElementCallScreen(
             val isLandscape = maxWidth > maxHeight
             // The control bar floats over the bottom of the stage in both orientations (spec 003
             // R43), so the stage is told how much of its bottom the bar covers and scrolls its last
-            // row clear of it (R44).
+            // row clear of it (R44). Lattice: and keeps what it shows clear of it, shown or not.
             val bottomInset = LocalCallStageTestHooks.current?.bottomInset ?: WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
             val controlsClearance = CONTROLS_HEIGHT + bottomInset
             // The stage has the same bounds in every arrangement, fullscreen included, and the chrome
@@ -208,16 +204,13 @@ fun ElementCallScreen(
             // One to one upright, it leaves with the top bar.
             CallSystemBars(isStatusBarHidden = isLandscape || isFullBleed && !state.isStageChromeVisible)
             val systemBars = WindowInsets.systemBarsIgnoringVisibility.asPaddingValues()
+            // Lattice: clear of where the chrome is when shown, whether it is or not, so our floating tile and a focused tile's
+            // buttons do not move when it comes and goes.
             val floatingInsets = FloatingInsets(
                 left = systemBars.calculateLeftPadding(LayoutDirection.Ltr),
-                top = when {
-                    isLandscape -> if (state.isStageChromeVisible) statusBarTop + TOP_BAR_HEIGHT else 0.dp
-                    // Into the room the top bar leaves, short of the status bar's strip.
-                    isFullBleed && !state.isStageChromeVisible -> statusBarTop - topClearance
-                    else -> 0.dp
-                },
+                top = if (isLandscape) statusBarTop + TOP_BAR_HEIGHT else 0.dp,
                 right = systemBars.calculateRightPadding(LayoutDirection.Ltr),
-                bottom = if (state.isStageChromeVisible) controlsClearance else bottomInset,
+                bottom = controlsClearance,
             )
 
             Box(modifier = Modifier.fillMaxSize()) {
@@ -292,7 +285,7 @@ fun ElementCallScreen(
                         }
                     } else if (isTopBarHideable) {
                         // Both bars over the picture, shown and hidden as one (014 R1, R2; 019 R30).
-                        StageChrome(isVisible = state.isStageChromeVisible, edge = Alignment.Top, reduceMotion = reduceMotion) {
+                        StageChrome(isVisible = state.isStageChromeVisible) {
                             Box {
                                 Box(
                                     modifier = Modifier
@@ -306,7 +299,7 @@ fun ElementCallScreen(
                         // The banner is not chrome: it stays, and takes the top bar's place while that is away (R3).
                         val bannerTop by animateDpAsState(
                             targetValue = if (state.isStageChromeVisible) TOP_BAR_HEIGHT else 0.dp,
-                            animationSpec = tween(CHROME_SLIDE_MS),
+                            animationSpec = tween(CHROME_FADE_MS),
                             label = "bannerTop",
                         )
                         // Stacked so a share that is still running when the call becomes one-to-one does
@@ -321,16 +314,14 @@ fun ElementCallScreen(
                             ScreenShareBanner(state = state)
                             AnimatedVisibility(
                                 visible = state.isStageChromeVisible,
-                                enter = fadeIn(tween(CHROME_SLIDE_MS)),
-                                exit = fadeOut(tween(CHROME_SLIDE_MS))
+                                enter = fadeIn(tween(CHROME_FADE_MS)),
+                                exit = fadeOut(tween(CHROME_FADE_MS))
                             ) {
                                 CallDurationLabel(state = state)
                             }
                         }
                         StageChrome(
                             isVisible = state.isStageChromeVisible,
-                            edge = Alignment.Bottom,
-                            reduceMotion = reduceMotion,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         ) {
                             controls(Modifier)
@@ -345,8 +336,6 @@ fun ElementCallScreen(
                         // Upright only the control bar goes; the top bar stays (014 R30).
                         StageChrome(
                             isVisible = state.isStageChromeVisible,
-                            edge = Alignment.Bottom,
-                            reduceMotion = reduceMotion,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         ) {
                             controls(Modifier)
@@ -401,30 +390,18 @@ fun ElementCallScreen(
 }
 
 /**
- * Chrome that slides off the [edge] it sits on, or fades with animations removed (spec 014 R25).
+ * Chrome that fades in and out where it is (Lattice: as the desktop's controls do; spec 014 R25 slid it off its edge).
  *
- * Removed once hidden, so it takes no touches and TalkBack cannot reach it, and moved as a whole, so
- * the buttons travel with their background.
+ * Removed once hidden, so it takes no touches and TalkBack cannot reach it. Nothing on the stage moves either way: what the
+ * stage shows keeps clear of the chrome's place all the time.
  */
 @Composable
 private fun StageChrome(
     isVisible: Boolean,
-    edge: Alignment.Vertical,
-    reduceMotion: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val fromTop = edge == Alignment.Top
-    val enter: EnterTransition
-    val exit: ExitTransition
-    if (reduceMotion) {
-        enter = fadeIn(tween(CHROME_SLIDE_MS))
-        exit = fadeOut(tween(CHROME_SLIDE_MS))
-    } else {
-        enter = slideInVertically(tween(CHROME_SLIDE_MS)) { if (fromTop) -it else it } + fadeIn(tween(CHROME_SLIDE_MS))
-        exit = slideOutVertically(tween(CHROME_SLIDE_MS)) { if (fromTop) -it else it } + fadeOut(tween(CHROME_SLIDE_MS))
-    }
-    AnimatedVisibility(visible = isVisible, modifier = modifier, enter = enter, exit = exit) {
+    AnimatedVisibility(visible = isVisible, modifier = modifier, enter = fadeIn(tween(CHROME_FADE_MS)), exit = fadeOut(tween(CHROME_FADE_MS))) {
         content()
     }
 }
@@ -1036,8 +1013,8 @@ private fun ElementCallConnection.label(): String = when (this) {
 /** The controls bar's height: its vertical padding either side of the pill. What the stage keeps its last row clear of. */
 private val CONTROLS_HEIGHT = BAR_VERTICAL_PADDING + PILL_PADDING + BUTTON_SIZE + PILL_PADDING + BAR_VERTICAL_PADDING
 
-/** How long the chrome takes to slide away or back (014 R25). */
-private const val CHROME_SLIDE_MS = 250
+/** How long the chrome takes to fade away or back. */
+private const val CHROME_FADE_MS = 250
 
 /** How far the landscape top bar's scrim runs past the bar, so it fades out over the picture rather than ending in an edge. */
 private val TOP_SCRIM_EXTENT = 24.dp

@@ -20,7 +20,8 @@ class EqualGridLayoutTest {
 
                 assertThat(layout.tiles.keys).containsExactlyElementsIn(aCrowd(count)).inOrder()
                 assertThat(layout.tiles.values.map { it.width.toInt() to it.height.toInt() }.toSet()).hasSize(1)
-                val bottom = if (metrics.isLandscape) metrics.height - MARGIN else metrics.height - CLEARANCE - MARGIN
+                // Lattice: clear of the controls either way up, shown or not.
+                val bottom = metrics.height - CLEARANCE - MARGIN
                 val area = Rect(MARGIN - TOLERANCE, MARGIN - TOLERANCE, metrics.width - MARGIN + TOLERANCE, bottom + TOLERANCE)
                 layout.tiles.values.forEach { tile ->
                     assertThat(tile.left).isAtLeast(area.left)
@@ -51,7 +52,7 @@ class EqualGridLayoutTest {
 
         val sideways = equalGrid(2, LANDSCAPE)
         assertThat(sideways.gridPositions.getValue("t1")).isEqualTo(CallStageLayout.GridPosition(row = 0, column = 1))
-        assertThat(sideways.tiles.getValue("t0").height).isWithin(TOLERANCE).of(WIDTH - 2 * MARGIN)
+        assertThat(sideways.tiles.getValue("t0").height).isWithin(TOLERANCE).of(WIDTH - 2 * MARGIN - CLEARANCE)
     }
 
     @Test

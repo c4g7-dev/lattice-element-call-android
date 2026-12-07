@@ -68,14 +68,15 @@ class GridScrollTest {
             composeRule.showStageChrome()
             val root = composeRule.onRoot().getBoundsInRoot()
             assertThat(root.right).isGreaterThan(root.bottom)
-            // The strip's lower tile, whose bottom the control bar floats over (R43).
+            // The strip's lower whole tile, which ends above the control bar (Lattice: clear of it, shown or not), and
+            // beside the bar, under it, the next one scrolling in (R43).
             val tiles = composeRule.onAllNodes(isTile).fetchSemanticsNodes()
-            val lower = tiles.filter { it.boundsInRoot.left > it.boundsInRoot.width }.maxBy { it.boundsInRoot.top }
+            val lower = tiles.filter { it.boundsInRoot.left > it.boundsInRoot.width && it.boundsInRoot.height > 0f }.sortedBy { it.boundsInRoot.top }[1]
             val tag = lower.config[SemanticsProperties.TestTag]
             val before = lower.boundsInRoot
             val barTop = composeRule.onNodeWithContentDescription(hangUp).getBoundsInRoot().top.value * density
-            val start = Offset(before.center.x, (barTop + before.bottom) / 2)
-            assertThat(start.y).isGreaterThan(barTop)
+            assertThat(before.bottom).isAtMost(barTop)
+            val start = Offset(before.center.x, barTop + 8 * density)
 
             composeRule.onRoot().performTouchInput { swipe(start, start.copy(y = before.top)) }
             composeRule.waitForIdle()

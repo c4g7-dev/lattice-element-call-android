@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.element.android.call.api.rtc.MatrixRtcFrameEncryptionState
@@ -81,6 +82,8 @@ fun CallTile(
     fit: Float = appearance.fitFor(tile),
     /** False for the landscape spotlight, which carries the count and the position and no name (open question Q2). */
     showName: Boolean = true,
+    /** Lattice: how far above the tile's bottom edge its name sits: clear of the control bar where the bar floats over the tile. */
+    nameInset: Dp = 0.dp,
     /** The zoom and pan applied to the picture in fullscreen (000 R14). */
     videoTransform: VideoTransform = VideoTransform.None,
     /** Told the decoded picture's size, for a placement that follows its shape (019 R4, R10). */
@@ -180,7 +183,8 @@ fun CallTile(
                 showsHand = isHandInPill,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(6.dp),
+                    .padding(6.dp)
+                    .padding(bottom = nameInset),
             )
         }
         // Without a name pill, the media indicator gets a badge of its own (034 R23, R29, R33). One to one, under the
@@ -197,6 +201,7 @@ fun CallTile(
                     Modifier
                         .align(Alignment.BottomStart)
                         .padding(6.dp)
+                        .padding(bottom = nameInset)
                 },
             )
         }

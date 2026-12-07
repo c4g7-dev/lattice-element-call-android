@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.element.android.call.ui.theme.ElementCallTheme
@@ -85,6 +86,8 @@ internal fun HeroSpotlight(
     state: ElementCallScreenState,
     /** A single tap on the shown hero: the stage's, so it can tell a tap from one that stopped a fling. */
     onTap: () -> Unit,
+    /** Lattice: how far the slot reaches into the control bar's place, which the pill and the dots at its bottom stay above. */
+    controlsInset: Dp,
 ) {
     val shownIndex = heroIds.indexOf(shownId).coerceAtLeast(0)
     val currentHeroIds by rememberUpdatedState(heroIds)
@@ -185,6 +188,7 @@ internal fun HeroSpotlight(
                 modifier = Modifier
                     .align(if (isLandscape) Alignment.BottomStart else Alignment.TopEnd)
                     .padding(14.dp)
+                    .padding(bottom = if (isLandscape) controlsInset else 0.dp)
                     .testTag(ElementCallTestTags.HERO_INDICATOR),
             )
             if (isLandscape) {
@@ -214,7 +218,7 @@ internal fun HeroSpotlight(
                     shownIndex = shownIndex,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 10.dp),
+                        .padding(bottom = 10.dp + controlsInset),
                 )
             }
         }

@@ -10,6 +10,7 @@ package io.element.android.call.ui
 import androidx.compose.ui.geometry.Rect
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
+import kotlin.math.roundToInt
 
 /**
  * The arrangement `CallStage` animates towards, as arithmetic at the harness viewport (393x734 and
@@ -22,11 +23,12 @@ class CallStageLayoutTest {
         for (metrics in listOf(PORTRAIT, LANDSCAPE)) {
             val layout = rankedGrid(gridTiles = aCrowd(9), metrics = metrics)
 
-            val sizes = layout.tiles.values.map { it.width to it.height }.toSet()
+            // To the hundredth: a centred grid's tiles start at fractions of a pixel, which their widths carry in the last digit.
+            val sizes = layout.tiles.values.map { (it.width * 100).roundToInt() to (it.height * 100).roundToInt() }.toSet()
             // R12: one size. R10: 4:3.
             assertThat(sizes).hasSize(1)
             val (width, height) = sizes.single()
-            assertThat(width / height).isWithin(TOLERANCE).of(4f / 3f)
+            assertThat(width.toFloat() / height).isWithin(TOLERANCE).of(4f / 3f)
         }
     }
 
@@ -61,28 +63,146 @@ class CallStageLayoutTest {
     fun `in landscape the spotlight takes the width one column leaves, at the full stage height`() {
         val layout = rankedGrid(gridTiles = aCrowd(6), spotlight = "share", heroes = listOf("share"), metrics = LANDSCAPE)
 
-        val tileHeight = (LANDSCAPE.height - 2 * MARGIN - GAP) / 2
+        // Lattice: the two tiles fill the height the controls leave, between the margins.
+        val tileHeight = (LANDSCAPE.height - 2 * MARGIN - CLEARANCE - GAP) / 2
         val tileWidth = tileHeight * 4 / 3
         val columnLeft = LANDSCAPE.width - MARGIN - tileWidth
         // R14: all the width the column does not use, full height. Not a 16:9 box centred in the remainder.
-        assertThat(layout.spotlight).isEqualTo(Rect(0f, 0f, columnLeft - GAP, LANDSCAPE.height))
+        assertIsAbout(layout.spotlight!!, Rect(0f, 0f, columnLeft - GAP, LANDSCAPE.height))
         // R31: one column on the trailing side showing two whole tiles.
         val column = layout.tiles.values.map { it.left }.toSet()
         assertThat(column).hasSize(1)
         assertThat(column.single()).isWithin(TOLERANCE).of(columnLeft)
-        assertThat(layout.tiles.getValue("t1").bottom).isAtMost(LANDSCAPE.height - MARGIN + TOLERANCE)
+        assertThat(layout.tiles.getValue("t0").top).isWithin(TOLERANCE).of(MARGIN)
+        assertThat(layout.tiles.getValue("t1").bottom).isWithin(TOLERANCE).of(LANDSCAPE.height - CLEARANCE - MARGIN)
+    }
+
+    @Test
+    fun `Lattice - held sideways, the second tile of the column and its name are clear of the controls, shown or not`() {
+        // The harness's landscape and a phone's: what the column shows whole ends above the control bar's place.
+        val phone = CallStageMetrics(width = 915f, height = 412f, gap = 16f, margin = 16f, controlsClearance = 92f)
+        for (metrics in listOf(LANDSCAPE, phone)) {
+            val layout = rankedGrid(gridTiles = aCrowd(4), spotlight = "share", heroes = listOf("share"), metrics = metrics)
+
+            val controlsTop = metrics.height - metrics.controlsClearance
+            assertThat(layout.tiles.getValue("t1").bottom).isAtMost(controlsTop - metrics.margin + TOLERANCE)
+            // The third scrolls, and comes clear of the controls at the end (R44).
+            val third = layout.tiles.getValue("t2")
+            assertThat(third.bottom - layout.maxScroll(metrics.height)).isAtMost(controlsTop - metrics.margin + TOLERANCE)
+        }
     }
 
     @Test
     fun `in landscape without a spotlight the grid is four fixed columns`() {
         val layout = rankedGrid(gridTiles = aCrowd(9), metrics = LANDSCAPE)
 
-        // R32 as contract B4 sharpens it.
-        val tileWidth = (LANDSCAPE.width - 2 * MARGIN - 3 * GAP) / 4
+        // R32 as contract B4 sharpens it. Lattice: two rows fit above the controls once the tiles are a little smaller than the
+        // four columns' width would make them, so they are, and the four columns are centred.
+        val tileHeight = (LANDSCAPE.height - 2 * MARGIN - CLEARANCE - GAP) / 2
+        val tileWidth = tileHeight * 4 / 3
+        assertThat(tileWidth).isLessThan((LANDSCAPE.width - 2 * MARGIN - 3 * GAP) / 4)
+        val left = (LANDSCAPE.width - 4 * tileWidth - 3 * GAP) / 2
         assertThat(layout.tiles.values.map { it.left }.toSet()).hasSize(4)
-        assertThat(layout.tiles.getValue("t3").left).isWithin(TOLERANCE).of(MARGIN + 3 * (tileWidth + GAP))
-        assertThat(layout.tiles.getValue("t4").top).isWithin(TOLERANCE).of(MARGIN + tileWidth * 3 / 4 + GAP)
-        assertThat(layout.tiles.getValue("t8").left).isEqualTo(MARGIN)
+        assertThat(layout.tiles.getValue("t0").left).isWithin(TOLERANCE).of(left)
+        assertThat(layout.tiles.getValue("t3").left).isWithin(TOLERANCE).of(left + 3 * (tileWidth + GAP))
+        assertThat(layout.tiles.getValue("t4").top).isWithin(TOLERANCE).of(MARGIN + tileHeight + GAP)
+        assertThat(layout.tiles.getValue("t7").bottom).isWithin(TOLERANCE).of(LANDSCAPE.height - CLEARANCE - MARGIN)
+        assertThat(layout.tiles.getValue("t8").left).isWithin(TOLERANCE).of(left)
+    }
+
+    @Test
+    fun `Lattice - in landscape the grid keeps the four columns' width where fewer rows are nearer what fits above the controls`() {
+        // 640 by 360: two rows of the width-driven size fit above the controls; a third would need tiles a third smaller.
+        val phone = CallStageMetrics(width = 640f, height = 360f, gap = 16f, margin = 16f, controlsClearance = 92f)
+        val layout = rankedGrid(gridTiles = aCrowd(12), metrics = phone)
+
+        val tileWidth = (640f - 2 * 16f - 3 * 16f) / 4
+        assertIsAbout(layout.tiles.getValue("t0"), Rect(16f, 16f, 16f + tileWidth, 16f + tileWidth * 3 / 4))
+        assertThat(layout.tiles.getValue("t7").bottom).isAtMost(360f - 92f - 16f)
+        // The size is the stage's, not the count's (R47).
+        assertThat(rankedGrid(gridTiles = aCrowd(6), metrics = LANDSCAPE).tiles.getValue("t0"))
+            .isEqualTo(rankedGrid(gridTiles = aCrowd(30), metrics = LANDSCAPE).tiles.getValue("t0"))
+    }
+
+    @Test
+    fun `Lattice - on a stage wider than the spotlight can use, the spotlight and the column are centred together`() {
+        // A tablet's half in split screen: 16:9 at the full height is far narrower than what the column leaves.
+        val wide = CallStageMetrics(width = 1280f, height = 400f, gap = 16f, margin = 16f, controlsClearance = 92f)
+        val layout = rankedGrid(gridTiles = aCrowd(2), spotlight = "share", heroes = listOf("share"), metrics = wide)
+
+        val tileHeight = (400f - 2 * 16f - 92f - 16f) / 2
+        val tileWidth = tileHeight * 4 / 3
+        val spotlight = layout.spotlight!!
+        assertThat(spotlight.width).isWithin(TOLERANCE).of(400f * 16 / 9)
+        assertThat(spotlight.height).isEqualTo(400f)
+        val column = layout.tiles.getValue("t0")
+        // The usual gap between the two, and as much room on either side of them.
+        assertThat(column.left - spotlight.right).isWithin(TOLERANCE).of(16f)
+        assertThat(spotlight.left).isWithin(TOLERANCE).of(1280f - column.right)
+        assertThat(column.width).isWithin(TOLERANCE).of(tileWidth)
+        assertThat(layout.tiles.getValue("t1").left).isWithin(TOLERANCE).of(column.left)
+        assertThat(layout.tiles.getValue("t1").bottom).isWithin(TOLERANCE).of(400f - 92f - 16f)
+    }
+
+    @Test
+    fun `Lattice - on a wide stage a column with more tiles than it shows takes more columns while there is room`() {
+        val wide = CallStageMetrics(width = 1280f, height = 400f, gap = 16f, margin = 16f, controlsClearance = 92f)
+        val layout = rankedGrid(gridTiles = aCrowd(4), spotlight = "share", heroes = listOf("share"), metrics = wide)
+
+        // Four tiles at two a column want two columns, and the width the spotlight cannot use holds them: nothing scrolls.
+        assertThat(layout.gridPositions.values.maxOf { it.column }).isEqualTo(1)
+        assertThat(layout.gridPositions.values.maxOf { it.row }).isEqualTo(1)
+        assertThat(layout.maxScroll(400f)).isEqualTo(0f)
+        // Six would want three; there is room for two, and the third row scrolls.
+        val six = rankedGrid(gridTiles = aCrowd(6), spotlight = "share", heroes = listOf("share"), metrics = wide)
+        assertThat(six.gridPositions.values.maxOf { it.column }).isEqualTo(1)
+        assertThat(six.maxScroll(400f)).isGreaterThan(0f)
+        val spotlight = layout.spotlight!!
+        val right = layout.tiles.values.maxOf { it.right }
+        assertThat(spotlight.left).isWithin(TOLERANCE).of(1280f - right)
+        // Nothing overlaps the spotlight or another tile.
+        val rects = layout.tiles.values.toList() + spotlight
+        for (i in rects.indices) for (j in i + 1 until rects.size) assertThat(rects[i].deflate(TOLERANCE).overlaps(rects[j])).isFalse()
+    }
+
+    @Test
+    fun `Lattice - a phone and a tablet held sideways keep the spotlight edge to edge`() {
+        val phone = CallStageMetrics(width = 915f, height = 412f, gap = 16f, margin = 16f, controlsClearance = 92f)
+        val tablet = CallStageMetrics(width = 1280f, height = 800f, gap = 16f, margin = 16f, controlsClearance = 92f)
+        for (metrics in listOf(LANDSCAPE, phone, tablet)) {
+            val layout = rankedGrid(gridTiles = aCrowd(4), spotlight = "share", heroes = listOf("share"), metrics = metrics)
+
+            assertThat(layout.spotlight!!.left).isEqualTo(0f)
+            assertThat(layout.tiles.getValue("t0").right).isWithin(TOLERANCE).of(metrics.width - metrics.margin)
+        }
+        // A focus's narrower column leaves the phone's focused tile a little wider than 16:9: less than a column over, so
+        // it keeps the width rather than leave a sliver of the stage either side.
+        val focused = focus(focused = "t0", gridTiles = aCrowd(5), metrics = phone).spotlight!!
+        assertThat(focused.width).isGreaterThan(412f * 16 / 9)
+        assertThat(focused.left).isEqualTo(0f)
+    }
+
+    @Test
+    fun `Lattice - a column shorter than the room above the controls sits as near the middle as they let it`() {
+        val layout = rankedGrid(gridTiles = aCrowd(1), spotlight = "share", heroes = listOf("share"), metrics = LANDSCAPE)
+
+        // Centred on the stage, which leaves it clear of the controls.
+        assertThat(layout.tiles.getValue("t0").center.y).isWithin(TOLERANCE).of(LANDSCAPE.height / 2)
+        // Lower, centring would put its bottom under the controls, so it ends right above them.
+        val low = LANDSCAPE.copy(height = 360f)
+        val tile = rankedGrid(gridTiles = aCrowd(1), spotlight = "share", heroes = listOf("share"), metrics = low).tiles.getValue("t0")
+        assertThat(tile.bottom).isWithin(TOLERANCE).of(360f - CLEARANCE - MARGIN)
+        val tall = LANDSCAPE.copy(height = 600f, width = 1000f)
+        val centred = rankedGrid(gridTiles = aCrowd(1), spotlight = "share", heroes = listOf("share"), metrics = tall).tiles.getValue("t0")
+        assertThat(centred.center.y).isWithin(TOLERANCE).of(300f)
+    }
+
+    @Test
+    fun `Lattice - on a stage too short for the controls the tiles keep half its height`() {
+        val short = LANDSCAPE.copy(height = 200f)
+
+        assertThat(short.heightAboveControls).isWithin(TOLERANCE).of((200f - 2 * MARGIN) / 2)
+        assertThat(LANDSCAPE.heightAboveControls).isWithin(TOLERANCE).of(LANDSCAPE.height - 2 * MARGIN - CLEARANCE)
     }
 
     @Test
@@ -197,13 +317,18 @@ class CallStageLayoutTest {
     fun `Lattice - held sideways the strip is a column of three on the trailing side, and the focused tile has the rest`() {
         val layout = focus(focused = "t0", gridTiles = aCrowd(5), metrics = LANDSCAPE)
 
-        val tileHeight = (WIDTH - 2 * MARGIN - 2 * GAP) / 3
+        // Three tiles in the height the controls leave.
+        val tileHeight = (WIDTH - 2 * MARGIN - CLEARANCE - 2 * GAP) / 3
         val tileWidth = tileHeight * 4 / 3
         val columnLeft = HEIGHT - MARGIN - tileWidth
-        assertThat(layout.spotlight).isEqualTo(Rect(0f, 0f, columnLeft - GAP, WIDTH))
-        assertThat(layout.tiles.values.map { it.left }.toSet()).containsExactly(columnLeft)
+        assertIsAbout(layout.spotlight!!, Rect(0f, 0f, columnLeft - GAP, WIDTH))
+        assertThat(layout.tiles.values.map { it.left }.toSet()).hasSize(1)
+        assertThat(layout.tiles.getValue("t1").left).isWithin(TOLERANCE).of(columnLeft)
         assertThat(layout.tiles.getValue("t1").top).isEqualTo(MARGIN)
         assertThat(layout.tiles.getValue("t2").top).isWithin(TOLERANCE).of(MARGIN + tileHeight + GAP)
+        assertThat(layout.tiles.getValue("t3").bottom).isWithin(TOLERANCE).of(WIDTH - CLEARANCE - MARGIN)
+        // Alone, the focused tile is the whole stage.
+        assertThat(focus(focused = "t0", gridTiles = aCrowd(1), metrics = LANDSCAPE).spotlight).isEqualTo(Rect(0f, 0f, HEIGHT, WIDTH))
     }
 
     @Test
@@ -228,6 +353,13 @@ class CallStageLayoutTest {
     )
 
     private fun aCrowd(size: Int) = List(size) { "t$it" }
+
+    private fun assertIsAbout(actual: Rect, expected: Rect) {
+        assertThat(actual.left).isWithin(TOLERANCE).of(expected.left)
+        assertThat(actual.top).isWithin(TOLERANCE).of(expected.top)
+        assertThat(actual.right).isWithin(TOLERANCE).of(expected.right)
+        assertThat(actual.bottom).isWithin(TOLERANCE).of(expected.bottom)
+    }
 
     private companion object {
         const val WIDTH = 393f

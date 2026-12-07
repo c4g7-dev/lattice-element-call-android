@@ -51,12 +51,12 @@ rank slot                 rect                 vis      detail constraints
 == 8s rotate landscape
 window ranks 0..<5 also B,C,D,E,F  composed 6  subscribed 0  spotlight -  fullscreen -
 rank slot                 rect                 vis      detail constraints
--    own        grid 0,0  16,16,164,123        live     -      -
-0    B          grid 0,1  196,16,164,123       live     detail -
-1    C          grid 0,2  375,16,164,123       live     detail -
-2    D          grid 0,3  555,16,164,123       live     detail -
-3    E          grid 1,0  16,155,164,123       live     detail -
-4    F          grid 1,1  196,155,164,123      live     detail -
+-    own        grid 0,0  51,16,146,110        live     -      -
+0    B          grid 0,1  213,16,146,110       live     detail -
+1    C          grid 0,2  375,16,146,110       live     detail -
+2    D          grid 0,3  537,16,146,110       live     detail -
+3    E          grid 1,0  51,142,146,110       live     detail -
+4    F          grid 1,1  213,142,146,110      live     detail -
 
 == 9s rotate portrait
 window ranks 0..<5 also B,C,D,E,F  composed 6  subscribed 0  spotlight -  fullscreen -

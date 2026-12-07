@@ -139,6 +139,9 @@ internal object SmallCallLayout {
     /**
      * Landscape (R16): 4:3 in rows of at most four, each as wide as the stage allows and centred, the
      * rows together centred on the screen; shrunk only when the rows do not fit its height.
+     *
+     * Lattice: the height above the control bar, shown or not, so the bar never covers the last row's names and nothing
+     * moves when it comes and goes; the rows stay in the middle of the screen while the bar leaves them room there.
      */
     private fun placeLandscape(
         ids: List<String>,
@@ -149,12 +152,14 @@ internal object SmallCallLayout {
         val columns = min(ids.size, LANDSCAPE_ROW)
         val rows = ceil(ids.size / columns.toFloat()).toInt()
         val gap = metrics.gap
+        val available = metrics.heightAboveControls
         val widest = (metrics.width - 2 * metrics.margin - (columns - 1) * gap) / columns
-        val tallest = (metrics.height - 2 * metrics.margin - (rows - 1) * gap) / rows
+        val tallest = (available - (rows - 1) * gap) / rows
         val width = min(widest, tallest * metrics.tileAspect)
         val height = width / metrics.tileAspect
         val blockHeight = rows * height + (rows - 1) * gap
-        placeRows(ids, columns, Size(width, height), top = (metrics.height - blockHeight) / 2, metrics, tiles, positions)
+        val top = ((metrics.height - blockHeight) / 2).coerceAtMost(metrics.margin + available - blockHeight).coerceAtLeast(metrics.margin)
+        placeRows(ids, columns, Size(width, height), top = top, metrics, tiles, positions)
     }
 
     private fun placeRows(
@@ -194,7 +199,7 @@ internal object SmallCallLayout {
         }
     }
 
-    /** The rect for [corner], [margin] in from [area], the part of the stage the visible chrome leaves (R19). */
+    /** The rect for [corner], [margin] in from [area], the part of the stage the chrome leaves, shown or not (R19). */
     fun floatingRect(corner: ElementCallOwnTileCorner, size: Size, area: Rect, margin: Float): Rect {
         val left = if (corner.isLeft) area.left + margin else area.right - margin - size.width
         val top = if (corner.isTop) area.top + margin else area.bottom - margin - size.height

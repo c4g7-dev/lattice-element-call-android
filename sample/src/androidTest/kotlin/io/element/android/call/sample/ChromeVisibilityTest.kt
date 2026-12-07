@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
  * swipe reaches the chrome is the touch pipeline's doing, which only a device arbitrates. The rules
  * themselves are `ElementCallChromeVisibilityTest`'s.
  *
- * Hidden means gone from the tree: the chrome is removed once its slide has finished. Taps are spaced
+ * Hidden means gone from the tree: the chrome is removed once its fade has finished. Taps are spaced
  * past the double-tap timeout, because a quicker second tap is a double tap.
  */
 @RunWith(AndroidJUnit4::class)

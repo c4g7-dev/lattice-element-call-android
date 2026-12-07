@@ -29,9 +29,9 @@ internal object EqualGridLayout {
         val metrics = input.metrics
         val ids = input.gridTileIds
         if (metrics.width <= 0f || metrics.height <= 0f) return CallStageLayout.Empty
-        // Upright, the control bar stays over the bottom of the stage; sideways it leaves with a tap, as in a small call.
+        // Clear of the control bar either way up, shown or not: sideways it comes with a tap, and nothing moves when it does.
         val top = metrics.margin
-        val bottomClearance = if (metrics.isLandscape) metrics.margin else metrics.controlsClearance + metrics.margin
+        val bottomClearance = metrics.controlsClearance + metrics.margin
         val areaWidth = metrics.width - 2 * metrics.margin
         val areaHeight = metrics.height - top - bottomClearance
         if (ids.isEmpty() || areaWidth <= 0f || areaHeight <= 0f) {

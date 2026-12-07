@@ -150,10 +150,10 @@ rank slot                 rect                 vis      detail constraints
 == 10s rotate landscape
 window ranks 0..<3 also Bv,Cv,D  composed 4  subscribed 2  spotlight -  fullscreen -
 rank slot                 rect                 vis      detail constraints
--    own        inline 0,0 16,135,164,123       live     -      -
-0    Bv         inline 0,1 196,135,164,123      live     detail enabled visible 164x123
-1    Cv         inline 0,2 375,135,164,123      live     detail enabled visible 164x123
-2    D          inline 0,3 555,135,164,123      live     detail -
+-    own        inline 0,0 16,128,164,123       live     -      -
+0    Bv         inline 0,1 196,128,164,123      live     detail enabled visible 164x123
+1    Cv         inline 0,2 375,128,164,123      live     detail enabled visible 164x123
+2    D          inline 0,3 555,128,164,123      live     detail -
 
 == 11s rotate portrait
 window ranks 0..<3 also Bv,Cv,D  composed 4  subscribed 2  spotlight -  fullscreen -

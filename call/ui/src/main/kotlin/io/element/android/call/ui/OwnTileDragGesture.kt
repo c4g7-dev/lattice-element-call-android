@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
  * @param drag the offset from the tile's corner, zero at rest.
  * @param slot the tile's rect without the drag, in stage coordinates.
  * @param stage what the tile may not be dragged out of.
- * @param area what the corners are measured in: the stage less the visible chrome.
+ * @param area what the corners are measured in: the stage less the chrome's place, shown or not.
  * @param onRelease told the corner a release goes to.
  */
 internal fun Modifier.ownTileDragGesture(

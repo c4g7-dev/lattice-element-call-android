@@ -120,7 +120,7 @@ internal fun CallStage(
     topClearance: Dp,
     /** Where a fullscreen tile starts, keeping the status bar clear (000 R1). */
     fullscreenTop: Dp,
-    /** How far in from the stage's edges the visible chrome reaches, which our floating tile keeps clear of (019 R19). */
+    /** How far in from the stage's edges the chrome reaches, shown or not, which our floating tile keeps clear of (019 R19). */
     floatingInsets: FloatingInsets,
     modifier: Modifier = Modifier,
     /** Null to choose by the call: the small-call layout up to five tiles, the ranked grid beyond (019 R1, R8). */
@@ -246,6 +246,11 @@ internal fun CallStage(
         }
         currentLayout.value = layout
         currentLayout.viewportHeight = height
+        // Lattice: how far the spotlight reaches into the control bar's place. What is drawn at its bottom (a name, a count,
+        // buttons) sits above that, whether the bar is shown or not; only the picture runs under the bar.
+        val spotlightUnderControls = with(density) {
+            (layout.spotlight?.let { it.bottom - (height - controlsClearance.toPx()) } ?: 0f).coerceAtLeast(0f).toDp()
+        }
 
         // Someone leaving can shorten the grid past the offset; ease back to the new end rather than
         // showing an empty area below the last row (R42). A swipe in the meantime takes precedence.
@@ -492,6 +497,7 @@ internal fun CallStage(
                 },
                 isPictureInPictureSource = tile.tileId == state.pictureInPictureTileId,
                 isLeavingForPictureInPicture = state.isLeavingForPictureInPicture,
+                nameInset = if (slot.appearance == CallTileAppearance.Spotlight) spotlightUnderControls else 0.dp,
                 eventSink = state.eventSink,
             )
         }
@@ -546,6 +552,7 @@ internal fun CallStage(
                 tilesById = tilesById,
                 state = state,
                 onTap = onTap,
+                controlsInset = if (isFullscreen) 0.dp else spotlightUnderControls,
             )
         }
 
@@ -586,7 +593,8 @@ internal fun CallStage(
                         onClick = { state.eventSink(ElementCallScreenEvent.SwitchCamera) },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(8.dp),
+                            .padding(8.dp)
+                            .padding(bottom = if (ownSlot.appearance == CallTileAppearance.Spotlight) spotlightUnderControls else 0.dp),
                     )
                 }
             }
@@ -620,7 +628,8 @@ internal fun CallStage(
                     count = state.memberCount,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(14.dp),
+                        .padding(14.dp)
+                        .padding(bottom = spotlightUnderControls),
                 )
             }
         }
@@ -722,6 +731,8 @@ private fun PlacedTile(
     /** Whether this is the tile picture-in-picture would show, which reports where it is. */
     isPictureInPictureSource: Boolean,
     isLeavingForPictureInPicture: Boolean,
+    /** How far above its bottom edge the tile's name sits: clear of the control bar where the bar floats over the tile. */
+    nameInset: Dp,
     eventSink: (ElementCallScreenEvent) -> Unit,
 ) {
     val pictureInPictureSource = pictureInPictureSourceModifier(isPictureInPictureSource) {
@@ -812,6 +823,7 @@ private fun PlacedTile(
         // The HUD names the fullscreen tile (000 R11); the tile's own pill would double it. A full-bleed
         // tile's corner is under the bars, and our floating tile is too small and obviously us (019 R2, R4).
         showName = appearance != CallTileAppearance.Fullscreen && appearance != CallTileAppearance.FullBleed && appearance != CallTileAppearance.Floating,
+        nameInset = nameInset,
         videoTransform = if (slot.isFullscreen) zoom else VideoTransform.None,
         onVideoSizeChange = { size ->
             videoSize = size

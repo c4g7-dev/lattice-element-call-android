@@ -9,6 +9,9 @@ package io.element.android.call.ui
 
 import androidx.compose.ui.geometry.Rect
 import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * The stage's dimensions and the constants the arrangement is built from, in pixels.
@@ -21,7 +24,10 @@ internal data class CallStageMetrics(
     val height: Float,
     val gap: Float,
     val margin: Float,
-    /** The height the control bar floats over at the bottom of the stage, which the last row scrolls clear of (R44). */
+    /**
+     * The height the control bar floats over at the bottom of the stage, which the last row scrolls clear of (R44).
+     * Lattice: what a layout shows whole keeps clear of it too, whether the bar is shown or not, so nothing moves with the bar.
+     */
     val controlsClearance: Float,
     val tileAspect: Float = TILE_ASPECT,
     val columns: Int = PORTRAIT_COLUMNS,
@@ -31,6 +37,13 @@ internal data class CallStageMetrics(
     val density: Float = 1f,
 ) {
     val isLandscape: Boolean get() = width > height
+
+    /**
+     * Lattice: the height between the margins that the control bar leaves, where a layout puts what it shows whole. On a stage
+     * so short that the bar would leave almost nothing, half the height, the bar then covering a part of the tiles.
+     */
+    val heightAboveControls: Float
+        get() = (height - 2 * margin - controlsClearance).coerceAtLeast((height - 2 * margin) * MIN_SHARE_ABOVE_CONTROLS)
 
     companion object {
         /** A grid tile is 4 wide by 3 high in every orientation and at every call size (R10). */
@@ -42,6 +55,8 @@ internal data class CallStageMetrics(
 
         /** Four fixed columns, width-driven, as the design frames draw it (R32 as contract B4 sharpens it). */
         const val LANDSCAPE_COLUMNS = 4
+
+        private const val MIN_SHARE_ABOVE_CONTROLS = 0.5f
     }
 }
 
@@ -112,7 +127,10 @@ internal data class CallStageLayout(
         val own: OwnTileInput? = null,
         /** How far above the stage's top the screen reaches, behind the top bar (019 R4). */
         val topBleed: Float = 0f,
-        /** The part of the stage the visible chrome leaves, which our floating tile stays inside (019 R19). Null is the whole stage. */
+        /**
+         * The part of the stage the chrome leaves, which our floating tile stays inside (019 R19; Lattice: the chrome's place,
+         * shown or not, so the tile does not move with it). Null is the whole stage.
+         */
         val floatingArea: Rect? = null,
         /** The callee a DM call rings: alone, it fills the stage as their tile will, with our tile or before it (030 R15, R16). */
         val ringingTileId: String? = null,
@@ -216,8 +234,9 @@ internal const val FOCUS_MIN_SHARE = 0.5f
  * others in a strip of [FOCUS_STRIP_TILES] that scrolls on its own.
  *
  * Portrait: the focused tile is the stage's full width and every bit of its height that one row of the strip, under it,
- * leaves above the control bar; further rows scroll up under it. Landscape: the strip is one column on the trailing side
- * showing three tiles, and the focused tile takes the rest, at the full height. The strip's tiles are 4:3 like the grid's.
+ * leaves above the control bar; further rows scroll up under it. Landscape: the strip is a column on the trailing side
+ * showing three tiles above the control bar, and the focused tile takes the rest, at the full height (see [placeBesideSpotlight]).
+ * The strip's tiles are 4:3 like the grid's.
  */
 private fun computeFocus(input: CallStageLayout.Input): CallStageLayout {
     val metrics = input.metrics
@@ -227,12 +246,11 @@ private fun computeFocus(input: CallStageLayout.Input): CallStageLayout {
     val gap = metrics.gap
     val margin = metrics.margin
     val placed = if (metrics.isLandscape) {
-        val tileHeight = (metrics.height - 2 * margin - (FOCUS_STRIP_TILES - 1) * gap) / FOCUS_STRIP_TILES
-        val tileWidth = tileHeight * metrics.tileAspect
-        val columnLeft = metrics.width - margin - tileWidth
-        val rows = placeRows(others, columns = 1, left = columnLeft, top = margin, tileWidth = tileWidth, tileHeight = tileHeight, gap = gap)
-        val focusRight = if (others.isEmpty()) metrics.width else columnLeft - gap
-        Placement(rows.tiles, rows.positions, Rect(0f, 0f, focusRight, metrics.height), contentHeight(rows.bottom, metrics))
+        if (others.isEmpty()) {
+            Placement(emptyMap(), emptyMap(), Rect(0f, 0f, metrics.width, metrics.height), metrics.height)
+        } else {
+            placeBesideSpotlight(others, metrics, visibleRows = FOCUS_STRIP_TILES)
+        }
     } else {
         val tileWidth = (metrics.width - 2 * margin - (FOCUS_STRIP_TILES - 1) * gap) / FOCUS_STRIP_TILES
         val tileHeight = tileWidth / metrics.tileAspect
@@ -261,22 +279,20 @@ private data class Placement(
     val contentHeight: Float,
 )
 
+/** How many whole tiles the landscape spotlight's column shows (R31). */
+internal const val SPOTLIGHT_COLUMN_TILES = 2
+
 /**
  * Portrait: the spotlight is the full stage width, edge to edge, 16:9, at the top (R13, contract
  * B3); the grid's two columns start under it (R26, R44). Landscape: one tile-wide column on the
  * trailing side showing two whole tiles, and the spotlight takes all the width it leaves, the full
- * stage height (R14, R31). The ordinary grid at any count (R34).
+ * stage height (R14, R31; Lattice: see [placeBesideSpotlight]). The ordinary grid at any count (R34).
  */
 private fun placeWithSpotlight(gridTileIds: List<String>, metrics: CallStageMetrics): Placement {
     val gap = metrics.gap
     val margin = metrics.margin
     return if (metrics.isLandscape) {
-        val tileHeight = (metrics.height - 2 * margin - gap) / 2
-        val tileWidth = tileHeight * metrics.tileAspect
-        val columnLeft = metrics.width - margin - tileWidth
-        val spotlight = Rect(0f, 0f, columnLeft - gap, metrics.height)
-        val rows = placeRows(gridTileIds, columns = 1, left = columnLeft, top = margin, tileWidth = tileWidth, tileHeight = tileHeight, gap = gap)
-        Placement(rows.tiles, rows.positions, spotlight, contentHeight(rows.bottom, metrics))
+        placeBesideSpotlight(gridTileIds, metrics, visibleRows = SPOTLIGHT_COLUMN_TILES)
     } else {
         val spotlight = Rect(0f, 0f, metrics.width, metrics.width / metrics.spotlightAspect)
         val tileWidth = (metrics.width - 2 * margin - (metrics.columns - 1) * gap) / metrics.columns
@@ -294,16 +310,69 @@ private fun placeWithSpotlight(gridTileIds: List<String>, metrics: CallStageMetr
 }
 
 /**
+ * Lattice: held sideways, the spotlight (or a focused tile) and a column showing [visibleRows] whole tiles on its trailing side.
+ *
+ * The column ends above the control bar, shown or not, so the last tile it shows keeps its name and buttons clear of the bar
+ * and nothing moves when the bar comes and goes; a column longer than that scrolls, its last tile clear of the bar at the
+ * end (R44). The spotlight is the full height, its picture running under the bar. On a stage wider than the spotlight can
+ * use at that height, 16:9, by a column's width or more (a tablet's half in split screen, a wide window), the spotlight
+ * keeps that width, a column with more tiles than it shows takes more columns while there is room, and the two are centred
+ * together with the usual gap between them, rather than the spotlight's picture in the middle of a wide slot and the column
+ * at the far edge. Less than a column's width over, the spotlight keeps it rather than leave a sliver of the stage either
+ * side. A column shorter than the room above the bar sits as near the stage's middle as the bar lets it.
+ */
+private fun placeBesideSpotlight(tileIds: List<String>, metrics: CallStageMetrics, visibleRows: Int): Placement {
+    val gap = metrics.gap
+    val margin = metrics.margin
+    val columnHeight = metrics.heightAboveControls
+    val tileHeight = (columnHeight - (visibleRows - 1) * gap) / visibleRows
+    val tileWidth = tileHeight * metrics.tileAspect
+    val widest = metrics.height * metrics.spotlightAspect
+    val available = metrics.width - margin - tileWidth - gap
+    val spotlight: Rect
+    val columns: Int
+    if (available - widest < tileWidth + gap) {
+        spotlight = Rect(0f, 0f, available, metrics.height)
+        columns = 1
+    } else {
+        val wanted = ceil(tileIds.size / visibleRows.toFloat()).toInt().coerceAtLeast(1)
+        val extra = min(wanted - 1, floor((available - widest) / (tileWidth + gap)).toInt())
+        columns = 1 + extra
+        val groupWidth = widest + columns * (tileWidth + gap)
+        val left = (metrics.width - groupWidth) / 2
+        spotlight = Rect(left, 0f, left + widest, metrics.height)
+    }
+    val rowCount = ceil(tileIds.size / columns.toFloat()).toInt()
+    val blockHeight = (rowCount * (tileHeight + gap) - gap).coerceAtLeast(0f)
+    val top = ((metrics.height - blockHeight) / 2).coerceAtMost(margin + columnHeight - blockHeight).coerceAtLeast(margin)
+    val rows = placeRows(tileIds, columns, left = spotlight.right + gap, top = top, tileWidth = tileWidth, tileHeight = tileHeight, gap = gap)
+    return Placement(rows.tiles, rows.positions, spotlight, contentHeight(rows.bottom, metrics))
+}
+
+/**
  * No spotlight: the grid, two columns in portrait and four in landscape, width-driven, rows from the
  * top, a partial last row left-aligned (R29 to R32). Calls of up to five tiles are spec 019's layout,
  * so 003's small-call arrangements (R34 to R36) are never reached here.
+ *
+ * Lattice: in landscape the rows the stage shows end above the control bar, shown or not: the tiles are as large as four
+ * columns allow, or smaller where that makes a whole row more fit above the bar (the nearest whole number of rows to what
+ * fits at the width-driven size), and the four columns are then centred. Rows past those scroll, the last clear of the bar
+ * at the end (R44). The size depends on the stage alone, never on the count.
  */
 private fun placeWithoutSpotlight(gridTileIds: List<String>, metrics: CallStageMetrics): Placement {
     val gap = metrics.gap
     val margin = metrics.margin
     val columns = if (metrics.isLandscape) metrics.landscapeColumns else metrics.columns
-    val tileWidth = (metrics.width - 2 * margin - (columns - 1) * gap) / columns
-    val rows = placeRows(gridTileIds, columns, left = margin, top = margin, tileWidth = tileWidth, tileHeight = tileWidth / metrics.tileAspect, gap = gap)
+    val widthDriven = (metrics.width - 2 * margin - (columns - 1) * gap) / columns
+    val tileWidth = if (metrics.isLandscape) {
+        val area = metrics.heightAboveControls
+        val rowsShown = ((area + gap) / (widthDriven / metrics.tileAspect + gap)).roundToInt().coerceAtLeast(1)
+        min(widthDriven, (area - (rowsShown - 1) * gap) / rowsShown * metrics.tileAspect)
+    } else {
+        widthDriven
+    }
+    val left = if (tileWidth < widthDriven) (metrics.width - columns * tileWidth - (columns - 1) * gap) / 2 else margin
+    val rows = placeRows(gridTileIds, columns, left = left, top = margin, tileWidth = tileWidth, tileHeight = tileWidth / metrics.tileAspect, gap = gap)
     return Placement(rows.tiles, rows.positions, null, contentHeight(rows.bottom, metrics))
 }
 

@@ -121,45 +121,53 @@ class SmallCallLayoutTest {
     }
 
     @Test
-    fun `three and four in landscape are one row as wide as the stage allows, centred on the screen`() {
+    fun `three and four in landscape are one row as wide as the stage allows, as near the middle as the controls let it be`() {
         for (count in 3..4) {
             val ids = listOf(OWN) + ('b'..'z').take(count - 1).map { it.toString() }
             val layout = small(ids, LANDSCAPE)
 
             val width = (HEIGHT - 2 * MARGIN - (count - 1) * GAP) / count
+            val height = width * 3 / 4
             val own = layout.tiles.getValue(OWN)
             // R16: ours inline, first, the same size as the others.
             assertThat(own.left).isWithin(TOLERANCE).of(MARGIN)
             assertThat(own.width).isWithin(TOLERANCE).of(width)
-            assertThat(own.center.y).isWithin(TOLERANCE).of(WIDTH / 2)
+            // Lattice: centred on the screen where that is clear of the controls (four), else right above them (three).
+            val top = minOf((WIDTH - height) / 2, WIDTH - CLEARANCE - MARGIN - height)
+            assertThat(own.top).isWithin(TOLERANCE).of(top)
+            assertThat(own.bottom).isAtMost(WIDTH - CLEARANCE - MARGIN + TOLERANCE)
             layout.tiles.values.forEach { assertThat(it.width).isWithin(TOLERANCE).of(width) }
             assertThat(layout.floating).isNull()
         }
+        // A taller stage has room for the row in the middle.
+        val tall = LANDSCAPE.copy(height = 500f)
+        assertThat(small(listOf(OWN, "b", "c", "d"), tall).tiles.getValue(OWN).center.y).isWithin(TOLERANCE).of(250f)
     }
 
     @Test
-    fun `five in landscape are a row of four and a row of one, centred, shrunk only to fit the height`() {
+    fun `five in landscape are a row of four and a row of one, centred, shrunk to fit above the controls`() {
         val layout = small(listOf(OWN, "b", "c", "d", "e"), LANDSCAPE)
 
         val own = layout.tiles.getValue(OWN)
         val fifth = layout.tiles.getValue("e")
         assertThat(fifth.center.x).isWithin(TOLERANCE).of(HEIGHT / 2)
-        val blockCentre = (own.top + fifth.bottom) / 2
-        assertThat(blockCentre).isWithin(TOLERANCE).of(WIDTH / 2)
-        // R16: two rows of the row's full width fit here, so no shrinking.
-        assertThat(own.width).isWithin(TOLERANCE).of((HEIGHT - 2 * MARGIN - 3 * GAP) / 4)
-        assertThat(fifth.size).isEqualTo(own.size)
+        // R16, Lattice: two rows of the row's full width would reach under the controls, so the two fill the height they leave.
+        assertThat(own.top).isWithin(TOLERANCE).of(MARGIN)
+        assertThat(fifth.bottom).isWithin(TOLERANCE).of(WIDTH - CLEARANCE - MARGIN)
+        assertThat(own.width).isLessThan((HEIGHT - 2 * MARGIN - 3 * GAP) / 4)
+        assertThat(fifth.width).isWithin(TOLERANCE).of(own.width)
+        assertThat(fifth.height).isWithin(TOLERANCE).of(own.height)
     }
 
     @Test
-    fun `five on a short landscape stage shrink until the two rows fit its height`() {
+    fun `five on a short landscape stage shrink until the two rows fit half its height`() {
         val short = LANDSCAPE.copy(height = 250f)
         val layout = small(listOf(OWN, "b", "c", "d", "e"), short)
 
         val own = layout.tiles.getValue(OWN)
         val fifth = layout.tiles.getValue("e")
-        // R16: shrunk only for the height, to exactly the stage less its margins.
-        assertThat(fifth.bottom - own.top).isWithin(TOLERANCE).of(250f - 2 * MARGIN)
+        // R16: shrunk only for the height; the controls would leave less than half of it, so half.
+        assertThat(fifth.bottom - own.top).isWithin(TOLERANCE).of((250f - 2 * MARGIN) / 2)
         assertThat(own.width).isLessThan((HEIGHT - 2 * MARGIN - 3 * GAP) / 4)
         assertThat(own.width / own.height).isWithin(TOLERANCE).of(4f / 3f)
     }
