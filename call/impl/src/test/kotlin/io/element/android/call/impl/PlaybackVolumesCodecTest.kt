@@ -30,6 +30,21 @@ class PlaybackVolumesCodecTest {
         assertThat(PlaybackVolumesCodec.decode(PlaybackVolumesCodec.encode(volumes))).isEqualTo(volumes)
     }
 
+    /** Lattice: the sound of a second or third share has a volume of its own, kept beside the first's. */
+    @Test
+    fun `each share's audio is kept on its own`() {
+        val volumes = mapOf(
+            MatrixRtcPlaybackSource(alice, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO) to MatrixRtcPlaybackVolume(volume = 0.4f),
+            MatrixRtcPlaybackSource(alice, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_2) to MatrixRtcPlaybackVolume(volume = 1.5f),
+            MatrixRtcPlaybackSource(alice, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_3) to MatrixRtcPlaybackVolume(volume = 1f, isMuted = true),
+        )
+
+        assertThat(PlaybackVolumesCodec.encode(volumes)).contains("SCREEN_SHARE_AUDIO_2 1.5 0 @alice:example.org")
+        assertThat(PlaybackVolumesCodec.decode(PlaybackVolumesCodec.encode(volumes))).isEqualTo(volumes)
+        // A picture has no volume, whichever share it is.
+        assertThat(PlaybackVolumesCodec.decode(setOf("SCREEN_SHARE_2 1.5 0 @alice:example.org"))).isEmpty()
+    }
+
     @Test
     fun `an entry that cannot be read is left out and the rest are kept`() {
         val entries = setOf(

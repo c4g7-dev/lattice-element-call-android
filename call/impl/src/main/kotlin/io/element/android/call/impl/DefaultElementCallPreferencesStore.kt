@@ -185,7 +185,8 @@ internal object PlaybackVolumesCodec {
         val parts = entry.split(' ', limit = FIELDS)
         if (parts.size != FIELDS) return null
         val kind = MatrixRtcStreamKind.entries.firstOrNull { it.name == parts[0] }
-            ?.takeIf { it == MatrixRtcStreamKind.MICROPHONE || it == MatrixRtcStreamKind.SCREEN_SHARE_AUDIO }
+            // Lattice: a second or third share's sound has a volume of its own.
+            ?.takeIf { it == MatrixRtcStreamKind.MICROPHONE || it.isScreenShareAudio }
             ?: return null
         val volume = parts[1].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
         val userId = runCatchingExceptions { UserId(parts[3]) }.getOrNull() ?: return null

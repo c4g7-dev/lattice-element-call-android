@@ -16,6 +16,7 @@ import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcTileRef
 import io.element.android.call.api.rtc.MatrixRtcUnableToDecrypt
 import io.element.android.call.api.rtc.id.UserId
+import io.element.android.call.api.rtc.shareKey
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
@@ -66,6 +67,11 @@ data class CallTileData(
     val isUnwatchedShare: Boolean = false,
     /** Lattice: who sees this share, for its eye and count; empty on a tile that is not a share. */
     val viewers: ImmutableList<CallShareViewer> = persistentListOf(),
+    /**
+     * Lattice: which of its sharer's screen shares this is, while they send more than one: its name then says which
+     * ("Ada: screen 2"). Null on a member's only share, as before they could send several, and on a person.
+     */
+    val screenNumber: Int? = null,
 ) {
     val isHandRaised: Boolean get() = handPosition != null
 
@@ -95,11 +101,32 @@ data class CallTileData(
      */
     val displayName: String get() = callDisplayName(roomMember, userId)
 
-    val isScreenShare: Boolean get() = streamKind == MatrixRtcStreamKind.SCREEN_SHARE
+    /** A screen share, whichever of its member's: Lattice: a member can send up to three. */
+    val isScreenShare: Boolean get() = streamKind.isScreenShare
 
     /** What the core calls this tile: the identity the call layer is addressed by. */
     val id: MatrixRtcTileId
-        get() = MatrixRtcTileId(memberId, if (isScreenShare) MatrixRtcTileKind.SCREEN_SHARE else MatrixRtcTileKind.PERSON)
+        get() = MatrixRtcTileId(
+            memberId = memberId,
+            kind = streamKind.screenShareNumber?.let { MatrixRtcTileKind.screenShare(it) } ?: MatrixRtcTileKind.PERSON,
+        )
+
+    /**
+     * Lattice: how the call names this share for watching and its viewers ([io.element.android.call.api.rtc.shareKey]): the
+     * member id for a member's first share, as before they could send several, `<member id>#2` for a second. The member id
+     * on a person, which has none.
+     */
+    val shareKey: String get() = id.shareKey ?: memberId
+}
+
+/**
+ * Lattice: every share of a member that sends more than one now numbered, so that each says which it is ("Ada: screen 2");
+ * a member's only share keeps its plain name, whichever its number.
+ */
+internal fun List<CallTileData>.numberingShares(): List<CallTileData> {
+    val numbered = filter { it.isScreenShare }.groupingBy { it.memberId }.eachCount().filterValues { it > 1 }.keys
+    if (numbered.isEmpty()) return this
+    return map { tile -> if (tile.isScreenShare && tile.memberId in numbered) tile.copy(screenNumber = tile.streamKind.screenShareNumber) else tile }
 }
 
 /**
@@ -119,7 +146,7 @@ fun MatrixRtcTile.toCallTileData(
     isFrontCamera: Boolean,
     isMissingKeys: Boolean = false,
 ): CallTileData {
-    val isScreenShare = id.kind == MatrixRtcTileKind.SCREEN_SHARE
+    val isScreenShare = id.kind.isScreenShare
     return CallTileData(
         memberId = id.memberId,
         userId = userId,

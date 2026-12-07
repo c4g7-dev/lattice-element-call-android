@@ -14,6 +14,9 @@ package io.element.android.call.impl.watch
  * A share appearing is watched when shares are watched automatically, when the call is one to one, or when the same sharer's
  * previous share was watched and ended less than [GRACE_MS] ago. Stop watching sticks for that share and, within the grace,
  * for the next one; turning the setting on watches every running share that was not stopped by hand.
+ *
+ * One device's second and third shares have rules of their own (spec-multistream): [WatchCoordinator] keeps one of these per
+ * share number, so a share's choice carries over only to the next share of the same number.
  */
 internal class WatchIntents {
     private data class Intent(val isWatched: Boolean, val isStopped: Boolean)

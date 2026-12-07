@@ -63,6 +63,16 @@ class MatrixRtcPlaybackVolumeTest {
             .isEqualTo(MatrixRtcPlaybackSource(user, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO))
     }
 
+    /** Lattice: a second or third share's audio has a volume of its own; the first keeps the key it always had. */
+    @Test
+    fun `each share tile is about its own audio`() {
+        val user = UserId("@alice:example.org")
+        assertThat(MatrixRtcPlaybackSource.of(user, MatrixRtcTileKind.SCREEN_SHARE_2))
+            .isEqualTo(MatrixRtcPlaybackSource(user, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_2))
+        assertThat(MatrixRtcPlaybackSource.of(user, MatrixRtcTileKind.SCREEN_SHARE_3))
+            .isEqualTo(MatrixRtcPlaybackSource(user, MatrixRtcStreamKind.SCREEN_SHARE_AUDIO_3))
+    }
+
     @Test
     fun `a share's audio bitrate is held to what is offered`() {
         val options = MatrixRtcScreenShareOptions.DEFAULT

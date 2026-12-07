@@ -9,10 +9,10 @@
 ## InterCom changes
 
 Branch `intercom`, based on the upstream tag `v0.1.2`; versions are `<upstream version>-intercom.<n>`. The artifacts
-are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.14`
+are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.15`
 into `~/.m2`, where the InterCom fork of Element X Android resolves them.
 
-The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.5`
+The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.6`
 from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lattice-matrix-rust-rtc) (branch
 `intercom`, on `v0.5.0`). It is resolved from `~/.m2` too: build and publish it first with that repository's
 `scripts/build-intercom-android.sh` (arm64-v8a only). What it changes is under "The core" below.
@@ -131,10 +131,22 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   the phone's own for calls (`NoiseSuppressor` on the capture); echo cancellation and gain control are in Developer
   options. The desktop's Strong (RNNoise) is not offered, as the desktop does where it cannot run. All in the
   Preferences sheet, and in the host's settings through the controller.
+- **Several screens of one person, each a tile of its own.** The desktop can share up to three screens or windows at
+  once (InterCom spec-multistream). The core reads a second and third share apart from the first by their track names
+  (`screen:2`, `screen:3`, see "The core"), and each is a tile after its sharer's first: `MatrixRtcTileKind.SCREEN_SHARE_2`
+  and `SCREEN_SHARE_3`, drawing `MatrixRtcStreamKind.SCREEN_SHARE_2` / `_3`, whose sound is `SCREEN_SHARE_AUDIO_2` / `_3`.
+  While a person sends more than one, each share's name says which ("Ada: screen 2"); one share is named as before.
+  Each is watched, stopped, counted and heard on its own, with a volume of its own (the first keeps the key it had).
+  Where shares are keyed by one string (`ElementCallSnapshot.watchedShares` and `shareViewers`,
+  `ElementCallController.setWatching`, `MatrixRtcMediaSession.setWatchedShares`) a first share is still its sharer's
+  member id, and a further one `<member id>#2` or `#3` (`MatrixRtcTileId.shareKey`, `screenShareKey`,
+  `screenShareTileOf`). The watching message gains `shares`, every share watched by number, beside `watching`, which
+  names a device only for its first running share, what an older app shows of it; a message without `shares`, from an
+  older app, is read that way. A device on no version that speaks it counts for every share, as before.
 
 ### The core
 
-`0.5.0-intercom.4` is matrix-rust-rtc `v0.5.0` with these differences, and no others:
+`0.5.0-intercom.6` is matrix-rust-rtc `v0.5.0` with these differences, and no others:
 
 - `FfiPublishOptions` gains `audioEncoding` (bitrate cap, stereo, DTX, RED), `null` by default. A track published
   without it, the microphone included, is published exactly as 0.5.0 does: LiveKit's defaults.
@@ -150,6 +162,14 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
 - A DM call whose own media connection is given up ends as `ConnectionClosed` with its reason, which the call screen
   shows. Before, the leave the loss issues ended the DM lifecycle as `Left` first, and the screen closed without a
   word half a second after it opened (from `0.5.0-intercom.3`).
+- A DM call can outlive the other person's leave: `FfiCallKind.Direct` gains `stayWhenAlone` (from `0.5.0-intercom.5`).
+- A member's second and third screen share are streams and tiles of their own: a publication with source `ScreenShare`
+  named `screen:2` or `screen:3` is `FfiStreamKind.SCREEN_SHARE2` or `SCREEN_SHARE3`, its sound (`screen_audio:2`,
+  `screen_audio:3`) `SCREEN_SHARE_AUDIO2` or `SCREEN_SHARE_AUDIO3`, each subscribed, constrained and removed on its
+  own, and drawn as `FfiTileKind.SCREEN_SHARE2` or `SCREEN_SHARE3` after the member's first share. Any other name is the
+  first share, as before; the new kinds come last in each enum. As the desktop does, a share numbered above 3 is ignored,
+  and of two publications of one member under one share number only the first is kept: the other is not subscribed and
+  has no tile and no sound (from `0.5.0-intercom.6`).
 - Built for arm64-v8a only, on a developer's machine with Rust 1.100 (stable), not by upstream's release workflow.
   From `0.5.0-intercom.2` the library has a soname and names no directory of that machine; the code is the same.
   Its exported symbols are those of the 0.5.0 library plus the metadata of the one new record.

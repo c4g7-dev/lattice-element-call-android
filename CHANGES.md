@@ -14,6 +14,22 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 _Nothing yet._
 
+## 0.1.2-intercom.15 - 2026-12-07
+
+- Several screens of one person at once, as the desktop sends them: each a tile of its own, named "Ada: screen 2" while
+  there are several, watched, stopped, counted and heard on its own. The core is `matrix-rtc-android`
+  `0.5.0-intercom.6`, which a host resolving it from `~/.m2` has to publish first.
+- `MatrixRtcStreamKind` gains `SCREEN_SHARE_2`, `SCREEN_SHARE_3`, `SCREEN_SHARE_AUDIO_2` and `SCREEN_SHARE_AUDIO_3`, and
+  `MatrixRtcTileKind` `SCREEN_SHARE_2` and `SCREEN_SHARE_3`, at the ends: a host's exhaustive `when` over either needs
+  the new branches. `MatrixRtcTileKind.isScreenShare` and `screenShareNumber`, `MatrixRtcStreamKind.isScreenShare`,
+  `isScreenShareAudio` and `screenShareNumber` say which share a kind is. A check for `== SCREEN_SHARE` still finds a
+  person's first share only.
+- `ElementCallSnapshot.watchedShares` and `shareViewers`, `ElementCallController.setWatching` and
+  `MatrixRtcMediaSession.setWatchedShares` key a share by `MatrixRtcTileId.shareKey`: the member id for a first share, as
+  before, `<member id>#2` or `#3` for a further one. The parameters are renamed `shareKey` and `shareKeys`.
+- `ElementCallScreenEvent.WatchShare`, `StopWatchingShare` and `ShowShareViewers` take a share key (`CallTileData.shareKey`),
+  and `CallTileData` gains `screenNumber`.
+
 ## 0.1.2-intercom.14 - 2026-12-07
 
 - Voice activity or push to talk, sensitivity and noise suppression, as on the desktop.

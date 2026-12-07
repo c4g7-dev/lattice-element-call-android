@@ -65,10 +65,13 @@ internal fun ElementCallTileVolumeContent(
     val volume = state.playbackVolume(tile)
     val change = { changed: MatrixRtcPlaybackVolume -> state.eventSink(ElementCallScreenEvent.SetPlaybackVolume(source, changed)) }
     ElementCallSettingsPage(
-        title = stringResource(
-            if (tile.isScreenShare) R.string.element_call_tile_volume_title_screen_share else R.string.element_call_tile_volume_title_voice,
-            tile.displayName,
-        ),
+        title = when {
+            // Lattice: one of several shares says which.
+            tile.isScreenShare && tile.screenNumber != null ->
+                stringResource(R.string.element_call_tile_volume_title_screen_share_numbered, tile.displayName, tile.screenNumber)
+            tile.isScreenShare -> stringResource(R.string.element_call_tile_volume_title_screen_share, tile.displayName)
+            else -> stringResource(R.string.element_call_tile_volume_title_voice, tile.displayName)
+        },
         modifier = modifier,
     ) {
         ElementCallSettingsSection(title = null) {
@@ -94,7 +97,7 @@ internal fun ElementCallTileVolumeContent(
         // Lattice: a watched share can be let go from here as from its own chrome.
         if (tile.isScreenShare && !tile.isUnwatchedShare) {
             TextButton(
-                onClick = { state.eventSink(ElementCallScreenEvent.StopWatchingShare(tile.memberId)) },
+                onClick = { state.eventSink(ElementCallScreenEvent.StopWatchingShare(tile.shareKey)) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(ElementCallTestTags.TILE_VOLUME_STOP_WATCHING),
@@ -188,7 +191,7 @@ internal fun snapToDefault(volume: Float): Float = if (abs(volume - 1f) < SNAP) 
 
 /** What a tile's volume is about: its user's voice, or their share's audio. */
 internal val CallTileData.playbackSource: MatrixRtcPlaybackSource
-    get() = MatrixRtcPlaybackSource(userId, if (isScreenShare) MatrixRtcStreamKind.SCREEN_SHARE_AUDIO else MatrixRtcStreamKind.MICROPHONE)
+    get() = MatrixRtcPlaybackSource.of(userId, id.kind)
 
 private const val PERCENT = 100f
 private const val SNAP = 0.03f

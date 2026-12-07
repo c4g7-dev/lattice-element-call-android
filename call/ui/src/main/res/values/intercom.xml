@@ -30,6 +30,8 @@
     <string name="element_call_preferences_volume_hint">Press and hold a tile to change how loud you hear that person, or the audio of the screen they share.</string>
     <string name="element_call_tile_volume_title_voice">Volume of %1$s</string>
     <string name="element_call_tile_volume_title_screen_share">Volume of %1$s\'s screen</string>
+    <!-- Lattice: the volume of one of several screens a person shares at once. %1$s is their name, %2$d which screen (2 for the second). -->
+    <string name="element_call_tile_volume_title_screen_share_numbered">Volume of %1$s\'s screen %2$d</string>
     <string name="element_call_tile_volume_slider">Volume</string>
     <string name="element_call_tile_volume_muted">Muted</string>
     <string name="element_call_tile_volume_mute">Mute for me</string>
@@ -152,4 +154,6 @@
     <string name="element_call_push_to_talk_muted">Muted</string>
     <string name="element_call_push_to_talk_deafened">Deafened</string>
     <string name="element_call_a11y_push_to_talk">Push to talk: hold to send your voice</string>
+    <!-- Lattice: the name of one of several screens a person shares at once, as the desktop words it. %1$s is their name, %2$d which screen (2 for the second). -->
+    <string name="element_call_shared_screen_name_numbered">%1$s: screen %2$d</string>
 </resources>

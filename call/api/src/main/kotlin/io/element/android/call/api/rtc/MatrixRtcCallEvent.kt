@@ -143,4 +143,55 @@ enum class MatrixRtcStreamKind {
     SCREEN_SHARE,
     SCREEN_SHARE_AUDIO,
     DATA,
+
+    /** Lattice: a member's second screen share, as the desktop sends one beside the first. */
+    SCREEN_SHARE_2,
+
+    /** Lattice: a member's third screen share. */
+    SCREEN_SHARE_3,
+
+    /** Lattice: the sound of a member's second screen share. */
+    SCREEN_SHARE_AUDIO_2,
+
+    /** Lattice: the sound of a member's third screen share. */
+    SCREEN_SHARE_AUDIO_3,
+    ;
+
+    /** Lattice: the picture of a screen share, whichever its number. */
+    val isScreenShare: Boolean
+        get() = this == SCREEN_SHARE || this == SCREEN_SHARE_2 || this == SCREEN_SHARE_3
+
+    /** Lattice: the sound of a screen share, whichever its number. */
+    val isScreenShareAudio: Boolean
+        get() = this == SCREEN_SHARE_AUDIO || this == SCREEN_SHARE_AUDIO_2 || this == SCREEN_SHARE_AUDIO_3
+
+    /** Lattice: the number of the share this is the picture or the sound of, 1 to 3; null for the other kinds. */
+    val screenShareNumber: Int?
+        get() = when (this) {
+            SCREEN_SHARE, SCREEN_SHARE_AUDIO -> 1
+            SCREEN_SHARE_2, SCREEN_SHARE_AUDIO_2 -> 2
+            SCREEN_SHARE_3, SCREEN_SHARE_AUDIO_3 -> 3
+            MICROPHONE, CAMERA, DATA -> null
+        }
+
+    companion object {
+        /** Lattice: the most screen shares of one member that are told apart, as the desktop sends at most. */
+        const val MAX_SCREEN_SHARES = 3
+
+        /** Lattice: the picture of share [number], 1 to [MAX_SCREEN_SHARES]; null for any other number. */
+        fun screenShare(number: Int): MatrixRtcStreamKind? = when (number) {
+            1 -> SCREEN_SHARE
+            2 -> SCREEN_SHARE_2
+            3 -> SCREEN_SHARE_3
+            else -> null
+        }
+
+        /** Lattice: the sound of share [number], 1 to [MAX_SCREEN_SHARES]; null for any other number. */
+        fun screenShareAudio(number: Int): MatrixRtcStreamKind? = when (number) {
+            1 -> SCREEN_SHARE_AUDIO
+            2 -> SCREEN_SHARE_AUDIO_2
+            3 -> SCREEN_SHARE_AUDIO_3
+            else -> null
+        }
+    }
 }

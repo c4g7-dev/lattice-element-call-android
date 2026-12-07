@@ -380,15 +380,52 @@ internal fun NamePill(
                 color = ElementCallTheme.colors.onOverlay,
             )
         }
-        Text(
-            text = if (tile.isScreenShare) stringResource(R.string.element_call_shared_screen_name, tile.displayName) else tile.label(),
-            style = ElementCallTheme.typography.bodySmMedium,
-            color = ElementCallTheme.colors.onOverlay,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val screenNumber = tile.screenNumber
+        if (tile.isScreenShare && screenNumber != null) {
+            NumberedShareName(displayName = tile.displayName, number = screenNumber)
+        } else {
+            Text(
+                text = if (tile.isScreenShare) tile.shareName() else tile.label(),
+                style = ElementCallTheme.typography.bodySmMedium,
+                color = ElementCallTheme.colors.onOverlay,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
+
+/**
+ * Lattice: "Ada: screen 2" in a pill, with the name shortened where it does not fit rather than the number, which is what
+ * tells a person's screens apart.
+ */
+@Composable
+private fun NumberedShareName(displayName: String, number: Int) {
+    val parts = stringResource(R.string.element_call_shared_screen_name_numbered, NAME_SLOT, number).split(NAME_SLOT, limit = 2)
+    val style = ElementCallTheme.typography.bodySmMedium
+    val color = ElementCallTheme.colors.onOverlay
+    if (parts.size < 2) {
+        // A translation without the name: as it is.
+        Text(text = parts.first(), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    val (before, after) = parts
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (before.isNotEmpty()) Text(text = before, style = style, color = color, maxLines = 1, softWrap = false)
+        Text(
+            text = displayName,
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (after.isNotEmpty()) Text(text = after, style = style, color = color, maxLines = 1, softWrap = false)
+    }
+}
+
+/** Where the name goes in a numbered share's name, to be drawn apart from the rest. A private-use character, in no name. */
+private const val NAME_SLOT = "\uE000"
 
 /** A raised hand and its place in the queue (009 R6, contract C4, C9): a light disc that widens to a pill for the number. */
 @Composable
@@ -430,7 +467,15 @@ private fun CallTileData.accessibilityDescription(hasPicture: Boolean, floatingC
         handPosition?.let { add(stringResource(R.string.element_call_a11y_hand_raised_position, it)) }
         if (floatingCorner != null) add(stringResource(floatingCorner.label))
     }
-    return (listOf(label()) + states).joinToString(", ")
+    // Lattice: one of several shares says which.
+    return (listOf(if (screenNumber != null) shareName() else label()) + states).joinToString(", ")
+}
+
+/** A share's name: "Ada’s screen", or Lattice: "Ada: screen 2" while Ada shares several at once. */
+@Composable
+internal fun CallTileData.shareName(): String = when (val number = screenNumber) {
+    null -> stringResource(R.string.element_call_shared_screen_name, displayName)
+    else -> stringResource(R.string.element_call_shared_screen_name_numbered, displayName, number)
 }
 
 /** A corner as a screen reader says it. */

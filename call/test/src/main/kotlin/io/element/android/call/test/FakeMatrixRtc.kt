@@ -524,8 +524,8 @@ class FakeMatrixRtcMediaSession(
     var watchedShares: Set<String>? = null
         private set
 
-    override fun setWatchedShares(memberIds: Set<String>) {
-        watchedShares = memberIds
+    override fun setWatchedShares(shareKeys: Set<String>) {
+        watchedShares = shareKeys
     }
 
     /** Lattice: every gate [setVoiceGate] was given, in order. */

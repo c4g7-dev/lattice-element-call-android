@@ -564,7 +564,7 @@ fun anElementCallScreenState(
         connectionStats = connectionStats,
         ownShareViewers = ownShareViewers,
         shownShareViewers = shownShareViewersOf?.let { memberId ->
-            if (memberId == ownMemberId) ownShareViewers else tiles.firstOrNull { it.isScreenShare && it.memberId == memberId }?.viewers
+            if (memberId == ownMemberId) ownShareViewers else tiles.firstOrNull { it.isScreenShare && it.shareKey == memberId }?.viewers
         },
         watchStreamsAutomatically = watchStreamsAutomatically,
         voiceInput = voiceInput,
@@ -821,6 +821,11 @@ fun aRemoteSharingParticipant() = aRemoteParticipant().copy(
     ),
 )
 
+/** Lattice: the remote member on their camera and sharing two screens at once: three tiles, one member. */
+fun aRemoteTwoSharesParticipant() = aRemoteSharingParticipant().let {
+    it.copy(streams = it.streams + MatrixRtcStreamState(MatrixRtcStreamKind.SCREEN_SHARE_2, isMuted = false))
+}
+
 /** One of a crowd: distinct id and name, microphone only, every third one muted. */
 fun aCrowdParticipant(index: Int) = MatrixRtcParticipant(
     memberId = aCrowdMemberId(index),
@@ -871,6 +876,7 @@ private fun previewCallTiles(
         )
     }
     .let { it + listOfNotNull(connection.ringingCallee(roomMembers)) }
+    .numberingShares()
     .let { it.showingHands(!SmallCallLayout.isFullBleed(it)) }
     .toImmutableList()
 

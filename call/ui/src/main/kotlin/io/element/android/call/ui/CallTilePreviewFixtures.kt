@@ -8,7 +8,6 @@
 package io.element.android.call.ui
 
 import io.element.android.call.api.rtc.MatrixRtcParticipant
-import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcTile
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
@@ -23,15 +22,20 @@ import io.element.android.call.api.rtc.personTile
  */
 fun List<MatrixRtcParticipant>.previewTiles(speakingIds: Set<String> = emptySet()): List<MatrixRtcTile> {
     val remotes = filterNot { it.isLocal }
-    val shares = remotes
-        .filter { participant -> participant.streams.any { it.kind == MatrixRtcStreamKind.SCREEN_SHARE } }
-        .map { participant ->
-            participant.personTile().copy(
-                id = MatrixRtcTileId(participant.memberId, MatrixRtcTileKind.SCREEN_SHARE),
-                isHero = true,
-                hasVideo = participant.streams.any { it.kind == MatrixRtcStreamKind.SCREEN_SHARE && !it.isMuted },
-            )
-        }
+    // Lattice: a member's second and third shares follow their first.
+    val shares = remotes.flatMap { participant ->
+        participant.streams
+            .filter { it.kind.isScreenShare }
+            .sortedBy { it.kind.screenShareNumber }
+            .mapNotNull { stream ->
+                val kind = stream.kind.screenShareNumber?.let { MatrixRtcTileKind.screenShare(it) } ?: return@mapNotNull null
+                participant.personTile().copy(
+                    id = MatrixRtcTileId(participant.memberId, kind),
+                    isHero = true,
+                    hasVideo = !stream.isMuted,
+                )
+            }
+    }
     val cameras = remotes
         .map { it.personTile().copy(isSpeaking = it.memberId in speakingIds) }
         .sortedWith(compareByDescending<MatrixRtcTile> { it.isSpeaking }.thenByDescending { it.hasVideo })

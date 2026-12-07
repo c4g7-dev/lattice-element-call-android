@@ -40,6 +40,7 @@ object LatticeRenderPreviews : TestParameterValuesProvider() {
         "ElementCallScreenTabletPreview",
         "ElementCallScreenSplitScreenPreview",
         "ElementCallScreenWatchingPreview",
+        "ElementCallScreenTwoSharesPreview",
         "ElementCallShareViewersContentPreview",
         "ElementCallTileVolumeShareContentPreview",
         "PushToTalkButtonPreview",

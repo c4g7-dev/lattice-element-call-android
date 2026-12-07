@@ -833,9 +833,9 @@ private fun PlacedTile(
             onVideoSizeChange?.invoke(size)
         },
         floatingCorner = floatingCorner,
-        onWatch = { eventSink(ElementCallScreenEvent.WatchShare(tile.memberId)) },
-        onStopWatching = { eventSink(ElementCallScreenEvent.StopWatchingShare(tile.memberId)) },
-        onShowViewers = { eventSink(ElementCallScreenEvent.ShowShareViewers(tile.memberId)) },
+        onWatch = { eventSink(ElementCallScreenEvent.WatchShare(tile.shareKey)) },
+        onStopWatching = { eventSink(ElementCallScreenEvent.StopWatchingShare(tile.shareKey)) },
+        onShowViewers = { eventSink(ElementCallScreenEvent.ShowShareViewers(tile.shareKey)) },
         showsWatchControls = showsWatchControls,
         modifier = Modifier
             .testTag(ElementCallTestTags.tile(tile.tileId))
