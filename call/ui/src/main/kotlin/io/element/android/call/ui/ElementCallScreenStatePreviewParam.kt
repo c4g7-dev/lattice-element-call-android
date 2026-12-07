@@ -14,6 +14,7 @@ import io.element.android.call.api.ElementCallConnectionStats
 import io.element.android.call.api.ElementCallFailure
 import io.element.android.call.api.ElementCallHandRequestFailure
 import io.element.android.call.api.ElementCallInterruption
+import io.element.android.call.api.ElementCallRoomMember
 import io.element.android.call.api.ElementCallStageLayout
 import io.element.android.call.api.audio.CallAudioDevice
 import io.element.android.call.api.audio.CallAudioDeviceType
@@ -475,6 +476,8 @@ fun anElementCallScreenState(
     isReactionControlEnabled: Boolean = true,
     presentedSheet: ElementCallSheet? = null,
     connectionStats: ElementCallConnectionStats? = null,
+    // Lattice: names for the tiles, as a room's members give them; without, a tile shows the user id.
+    roomMembers: Map<UserId, ElementCallRoomMember> = emptyMap(),
     eventSink: (ElementCallScreenEvent) -> Unit = {},
 ) = ElementCallScreenState(
     connection = connection,
@@ -509,14 +512,14 @@ fun anElementCallScreenState(
     // Derived rather than passed, so a preview cannot describe a call whose tiles disagree with its
     // participants - which is exactly the sort of state the real presenter can never produce.
     // A focus makes every hero an ordinary tile of the strip, as the presenter does.
-    tiles = previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera)
+    tiles = previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera, roomMembers)
         .let { tiles -> if (focusedTileId != null) tiles.map { it.copy(isHero = false) }.toImmutableList() else tiles },
     // As the presenter chooses it with nothing remembered: the first hero, the speaker past the threshold, else nothing.
     spotlight = if (focusedTileId != null) {
         CallSpotlight.Choice.None
     } else {
         CallSpotlight.choose(
-            previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera),
+            previewCallTiles(connection, participants, activeSpeakerIds, handRaisedIds, isFrontCamera, roomMembers),
             shownHeroId = null,
             lastSpeakerId = null
         )
@@ -675,18 +678,19 @@ private fun previewCallTiles(
     speakingIds: Set<String>,
     handRaisedIds: Set<String>,
     isFrontCamera: Boolean,
+    roomMembers: Map<UserId, ElementCallRoomMember>,
 ) = (listOfNotNull(participants.previewOwnTile()?.let { it.copy(isSpeaking = it.id.memberId in speakingIds) }) + participants.previewTiles(speakingIds))
     .map { tile -> tile.copy(handRaisedAtMs = if (tile.id.memberId in handRaisedIds) 1L else null) }
     .withHandQueue()
     .map { tile ->
         val participant = participants.first { it.memberId == tile.id.memberId }
         tile.toCallTileData(
-            roomMembers = emptyMap(),
+            roomMembers = roomMembers,
             isLocal = participant.isLocal,
             isFrontCamera = isFrontCamera,
         )
     }
-    .let { it + listOfNotNull(connection.ringingCallee(emptyMap())) }
+    .let { it + listOfNotNull(connection.ringingCallee(roomMembers)) }
     .let { it.showingHands(!SmallCallLayout.isFullBleed(it)) }
     .toImmutableList()
 
