@@ -84,6 +84,8 @@ fun CallTile(
     showName: Boolean = true,
     /** Lattice: how far above the tile's bottom edge its name sits: clear of the control bar where the bar floats over the tile. */
     nameInset: Dp = 0.dp,
+    /** Lattice: how far in from its top-start corner the chrome there sits, beside the landscape top bar's start button. */
+    topStartInset: Dp = 0.dp,
     /** The zoom and pan applied to the picture in fullscreen (000 R14). */
     videoTransform: VideoTransform = VideoTransform.None,
     /** Told the decoded picture's size, for a placement that follows its shape (019 R4, R10). */
@@ -233,7 +235,12 @@ fun CallTile(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     // Below the fullscreen HUD's top row, which may be up over it (009 R30).
-                    .padding(start = 6.dp, end = 6.dp, bottom = 6.dp, top = if (appearance == CallTileAppearance.Fullscreen) FULLSCREEN_CHROME_ROW else 6.dp),
+                    .padding(
+                        start = 6.dp + topStartInset,
+                        end = 6.dp,
+                        bottom = 6.dp,
+                        top = if (appearance == CallTileAppearance.Fullscreen) FULLSCREEN_CHROME_ROW else 6.dp,
+                    ),
             )
         }
 
@@ -246,7 +253,12 @@ fun CallTile(
                 onShowViewers = onShowViewers,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 6.dp, end = 6.dp, bottom = 6.dp, top = if (appearance == CallTileAppearance.Fullscreen) FULLSCREEN_CHROME_ROW else 6.dp),
+                    .padding(
+                        start = 6.dp + topStartInset,
+                        end = 6.dp,
+                        bottom = 6.dp,
+                        top = if (appearance == CallTileAppearance.Fullscreen) FULLSCREEN_CHROME_ROW else 6.dp,
+                    ),
             )
         }
 

@@ -143,6 +143,9 @@ object ElementCallTestTags {
     const val CONTROLS_MORE = "controlsMore"
     const val MORE_SHEET = "moreSheet"
 
+    /** Lattice: the control bar's pill, whose width the stage is told (controlsBarWidth). */
+    const val CONTROLS_PILL = "controlsPill"
+
     /** Lattice: the connection's signal bars in the top bar, and the sheet they open. */
     const val SIGNAL_BARS = "signalBars"
     const val CONNECTION_SHEET = "connectionSheet"

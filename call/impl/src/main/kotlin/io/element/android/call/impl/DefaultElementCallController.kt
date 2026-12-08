@@ -173,6 +173,12 @@ internal class DefaultElementCallController(
     private val analytics: ElementCallAnalytics,
     /** Lattice: how the connection's ping is taken; none by default, for a stack with no network of its own. */
     private val pinger: CallServerPinger = CallServerPinger.NONE,
+    /**
+     * Lattice: whether the server's budget counts our screen share's viewers as the people who see it (watching it, and
+     * older apps) rather than everybody in the call. Off, as the desktop's `serverMemberBudget` counts and spec-multistream
+     * §5 says ("watching changes nothing here"); for both platforms to turn on together.
+     */
+    private val budgetCountsShareWatchers: Boolean = false,
 ) : ElementCallController {
     private val mutex = Mutex()
 
@@ -1037,7 +1043,7 @@ internal class DefaultElementCallController(
 
     /**
      * Lattice: how many people see our screen share (watching it, and older apps), while we share and watching runs; null
-     * otherwise, which the server's budget counts as everybody in the call.
+     * otherwise, which the server's budget counts as everybody in the call. Only with [budgetCountsShareWatchers].
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun ownShareViewerCount(call: MatrixRtcMediaSession): Flow<Int?> =
@@ -1203,9 +1209,9 @@ internal class DefaultElementCallController(
         // Lattice: the codec the card names, Auto as what it stands for.
         launch { followConnection(connected, if (videoCodec == MatrixRtcVideoCodec.AUTO) MatrixRtcVideoCodec.autoCodec else videoCodec) }
 
-        // Lattice: the server's budget follows the people in the call, and the people who watch our screen while we share
-        // it: the session changes the running publications' encodings as they come, go and start or stop watching. The
-        // camera the call joins with waits for the budget, briefly, to be published under it from the first frame.
+        // Lattice: the server's budget follows the people in the call: the session changes the running publications'
+        // encodings as they come and go (and, with budgetCountsShareWatchers, as they start or stop watching our share).
+        // The camera the call joins with waits for the budget, briefly, to be published under it from the first frame.
         val budgetChanges = MutableStateFlow(0)
         serverBudget?.let { budget ->
             if (wantsCamera && _state.value?.isCameraPermissionGranted == true) {
@@ -1214,7 +1220,8 @@ internal class DefaultElementCallController(
                 }
             }
             launch {
-                budget.follow(joined.memberCount, connected, shareViewers = ownShareViewerCount(connected)) { budgetChanges.update { it + 1 } }
+                val shareViewers = if (budgetCountsShareWatchers) ownShareViewerCount(connected) else flowOf(null)
+                budget.follow(joined.memberCount, connected, shareViewers = shareViewers) { budgetChanges.update { it + 1 } }
             }
         }
         // Lattice: what the share sheet says the server holds the share to, the running one or the next, as the budget, the

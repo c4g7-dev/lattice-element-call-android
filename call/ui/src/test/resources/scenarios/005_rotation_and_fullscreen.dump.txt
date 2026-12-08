@@ -66,22 +66,22 @@ rank slot                 rect                 vis      detail constraints
 == 3s rotate landscape
 window ranks 2..<10 also M#*,A#*,B,C,D,E,F,G  composed 16  subscribed 0  spotlight M#*  fullscreen -
 rank slot                 rect                 vis      detail constraints
--    own        grid 0,0  591,16,127,95        paused   -      -
+-    own        grid 0,0  572,16,146,110       paused   -      -
 0    A#*        hidden    -                    paused   detail -
-1    M#*        spot      0,222,575,393        live     detail -
-2    B          grid 1,0  591,127,127,95       live     detail -
-3    C          grid 2,0  591,238,127,95       live     detail -
-4    D          grid 3,0  591,350,127,95       live     detail -
-5    E          grid 4,0  591,461,127,95       live     detail -
-6    F          grid 5,0  591,572,127,95       live     detail -
-7    G          grid 6,0  591,683,127,95       live     detail -
-8    H          grid 7,0  591,795,127,95       live     detail -
-9    I          grid 8,0  591,906,127,95       paused   detail -
-10   J          grid 9,0  591,1017,127,95      paused   ref    -
-11   K          grid 10,0 591,1128,127,95      paused   ref    -
-12   L          grid 11,0 591,1239,127,95      paused   ref    -
-13   M          grid 12,0 591,1351,127,95      paused   ref    -
-14   N          grid 13,0 591,1462,127,95      paused   ref    -
+1    M#*        spot      0,251,556,393        live     detail -
+2    B          grid 1,0  572,142,146,110      live     detail -
+3    C          grid 2,0  572,267,146,110      live     detail -
+4    D          grid 3,0  572,393,146,110      live     detail -
+5    E          grid 4,0  572,518,146,110      live     detail -
+6    F          grid 5,0  572,644,146,110      live     detail -
+7    G          grid 6,0  572,769,146,110      live     detail -
+8    H          grid 7,0  572,895,146,110      paused   detail -
+9    I          grid 8,0  572,1020,146,110     paused   detail -
+10   J          grid 9,0  572,1146,146,110     paused   ref    -
+11   K          grid 10,0 572,1271,146,110     paused   ref    -
+12   L          grid 11,0 572,1397,146,110     paused   ref    -
+13   M          grid 12,0 572,1522,146,110     paused   ref    -
+14   N          grid 13,0 572,1648,146,110     paused   ref    -
 
 == 5s rotate portrait
 window ranks 2..<15 also M#*,A#*,B,C,D,E,F,G  composed 15  subscribed 0  spotlight M#*  fullscreen -
@@ -98,8 +98,8 @@ rank slot                 rect                 vis      detail constraints
 8    H          grid 3,1  205,673,173,129      live     detail -
 9    I          grid 4,0  16,819,173,129       live     detail -
 10   J          grid 4,1  205,819,173,129      live     detail -
-11   K          grid 5,0  16,964,173,129       paused   detail -
-12   L          grid 5,1  205,964,173,129      paused   detail -
+11   K          grid 5,0  16,964,173,129       live     detail -
+12   L          grid 5,1  205,964,173,129      live     detail -
 13   M          grid 6,0  16,1109,173,129      paused   detail -
 14   N          grid 6,1  205,1109,173,129     paused   detail -
 

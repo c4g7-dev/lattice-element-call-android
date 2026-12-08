@@ -121,7 +121,7 @@ class CallStageLayoutTest {
     }
 
     @Test
-    fun `Lattice - on a tablet and a wide stage the column that scrolls is cut at the controls too`() {
+    fun `Lattice - on a tablet and a wide stage, with the controls under it, the column that scrolls is cut at them too`() {
         val tablet = CallStageMetrics(width = 1280f, height = 800f, gap = 16f, margin = 16f, controlsClearance = 92f)
         val wide = CallStageMetrics(width = 1280f, height = 400f, gap = 16f, margin = 16f, controlsClearance = 92f)
         for (metrics in listOf(tablet, wide)) {
@@ -135,6 +135,83 @@ class CallStageLayoutTest {
             // The column beside the spotlight, with the usual gap.
             assertThat(layout.tiles.values.minOf { it.left } - layout.spotlight!!.right).isWithin(TOLERANCE).of(metrics.gap)
         }
+    }
+
+    @Test
+    fun `Lattice - held sideways on a phone, the controls beside the column, it runs to the bottom of the stage uncut`() {
+        val phone = aPhone(915f, 412f, barWidth = SIX_BUTTONS)
+        val spotlight = rankedGrid(gridTiles = aCrowd(6), spotlight = "share", heroes = listOf("share"), metrics = phone)
+        val focused = focus(focused = "t0", gridTiles = aCrowd(6), metrics = phone)
+        for ((layout, shown) in listOf(spotlight to 2, focused to 3)) {
+            val controlsTop = phone.height - phone.controlsClearance
+            // Nothing cut: the bar is left of the column.
+            assertThat(layout.gridBottom).isNull()
+            assertThat(layout.tiles.values.minOf { it.left }).isGreaterThan(phone.controlsRight)
+            // Whole tiles filling the room above the bar's place, as many as the column shows; the next below them, whole too.
+            val column = layout.tiles.values.sortedBy { it.top }
+            assertThat(column.first().top).isWithin(TOLERANCE).of(phone.margin)
+            assertThat(column[shown - 1].bottom).isWithin(TOLERANCE).of(controlsTop - phone.margin)
+            assertThat(column[shown].top).isWithin(TOLERANCE).of(column[shown - 1].bottom + phone.gap)
+            assertThat(column[shown].height).isWithin(TOLERANCE).of(column.first().height)
+        }
+    }
+
+    @Test
+    fun `Lattice - where only the whole tiles' column reaches over the controls, it takes smaller tiles clear of them, uncut`() {
+        // A 915 by 412 phone with push to talk beside the bar: the bar ends a little right of where whole tiles would start.
+        val phone = aPhone(915f, 412f, barWidth = SIX_BUTTONS + PUSH_TO_TALK_BESIDE)
+        val layout = rankedGrid(gridTiles = aCrowd(6), spotlight = "share", heroes = listOf("share"), metrics = phone)
+        val controlsTop = phone.height - phone.controlsClearance
+
+        assertThat(layout.gridBottom).isNull()
+        assertThat(layout.tiles.values.minOf { it.left }).isAtLeast(phone.controlsRight)
+        // The peeking column's tiles: two whole above the bar's place and the top of the third, which then runs on.
+        val third = layout.tiles.getValue("t2")
+        assertThat(controlsTop - third.top).isWithin(TOLERANCE).of(COLUMN_PEEK * third.height)
+        assertThat(layout.tiles.getValue("t1").bottom).isAtMost(controlsTop - phone.margin + TOLERANCE)
+    }
+
+    @Test
+    fun `Lattice - on a narrow phone with the controls under the column, it ends at them, cut there`() {
+        // 640 by 360 with push to talk beside the bar, and 600 by 360 without: the bar is under the column either way.
+        val withPushToTalk = aPhone(640f, 360f, barWidth = SIX_BUTTONS + PUSH_TO_TALK_BESIDE)
+        val narrower = aPhone(600f, 360f, barWidth = SIX_BUTTONS)
+        for (phone in listOf(withPushToTalk, narrower)) {
+            val controlsTop = phone.height - phone.controlsClearance
+            val layout = rankedGrid(gridTiles = aCrowd(6), spotlight = "share", heroes = listOf("share"), metrics = phone)
+            assertThat(layout.tiles.values.minOf { it.left }).isLessThan(phone.controlsRight)
+            assertThat(layout.gridBottom!!).isWithin(TOLERANCE).of(controlsTop)
+            val third = layout.tiles.getValue("t2")
+            assertThat(controlsTop - third.top).isWithin(TOLERANCE).of(COLUMN_PEEK * third.height)
+        }
+        val focused = focus(focused = "t0", gridTiles = aCrowd(6), metrics = withPushToTalk)
+        assertThat(focused.gridBottom!!).isWithin(TOLERANCE).of(withPushToTalk.height - withPushToTalk.controlsClearance)
+    }
+
+    @Test
+    fun `Lattice - on a tablet the column runs to the bottom beside the controls, and is cut where push to talk takes it under`() {
+        val tablet = aPhone(1280f, 800f, barWidth = SIX_BUTTONS)
+        val layout = rankedGrid(gridTiles = aCrowd(9), spotlight = "share", heroes = listOf("share"), metrics = tablet)
+        assertThat(layout.gridBottom).isNull()
+        assertThat(layout.tiles.values.minOf { it.left }).isGreaterThan(tablet.controlsRight)
+        assertThat(layout.tiles.getValue("t1").bottom).isWithin(TOLERANCE).of(tablet.height - tablet.controlsClearance - tablet.margin)
+
+        val withPushToTalk = aPhone(1280f, 800f, barWidth = SIX_BUTTONS + PUSH_TO_TALK_BESIDE)
+        val cut = rankedGrid(gridTiles = aCrowd(9), spotlight = "share", heroes = listOf("share"), metrics = withPushToTalk)
+        assertThat(cut.gridBottom!!).isWithin(TOLERANCE).of(withPushToTalk.height - withPushToTalk.controlsClearance)
+    }
+
+    @Test
+    fun `Lattice - the side column is where its tiles are, at the stage's height, and only beside a spotlight`() {
+        val phone = aPhone(915f, 412f, barWidth = SIX_BUTTONS)
+        val layout = rankedGrid(gridTiles = aCrowd(6), spotlight = "share", heroes = listOf("share"), metrics = phone)
+        val column = layout.sideColumn!!
+        assertThat(column.left).isWithin(TOLERANCE).of(layout.tiles.values.minOf { it.left })
+        assertThat(column.right).isWithin(TOLERANCE).of(layout.tiles.values.maxOf { it.right })
+        assertThat(column.top).isEqualTo(0f)
+        assertThat(column.bottom).isEqualTo(phone.height)
+        assertThat(rankedGrid(gridTiles = aCrowd(6), spotlight = "share", heroes = listOf("share"), metrics = PORTRAIT).sideColumn).isNull()
+        assertThat(rankedGrid(gridTiles = aCrowd(12), metrics = LANDSCAPE).sideColumn).isNull()
     }
 
     @Test
@@ -419,6 +496,17 @@ class CallStageLayoutTest {
 
     private fun aCrowd(size: Int) = List(size) { "t$it" }
 
+    /** Lattice: a phone's or a tablet's stage in dp, as the app's, with a control bar [barWidth] wide centred on it. */
+    private fun aPhone(width: Float, height: Float, barWidth: Float) = CallStageMetrics(
+        width = width,
+        height = height,
+        gap = 16f,
+        margin = 16f,
+        controlsClearance = 92f,
+        controlsLeft = (width - barWidth) / 2,
+        controlsRight = (width + barWidth) / 2,
+    )
+
     private fun assertIsAbout(actual: Rect, expected: Rect) {
         assertThat(actual.left).isWithin(TOLERANCE).of(expected.left)
         assertThat(actual.top).isWithin(TOLERANCE).of(expected.top)
@@ -435,6 +523,10 @@ class CallStageLayoutTest {
         /** The harness viewport's bottom inset plus the control bar: `393x734 bottom 34`, bar 88. */
         const val CLEARANCE = 88f + 34f
         const val TOLERANCE = 0.01f
+
+        /** Lattice: the control bar's pill with its fifth control, and push to talk's button beside it (controlsBarWidth). */
+        const val SIX_BUTTONS = 6 * 48f + 5 * 8f + 2 * 8f
+        const val PUSH_TO_TALK_BESIDE = 12f + 168f
         val PORTRAIT = CallStageMetrics(width = WIDTH, height = HEIGHT, gap = GAP, margin = MARGIN, controlsClearance = CLEARANCE)
         val LANDSCAPE = PORTRAIT.copy(width = HEIGHT, height = WIDTH)
     }

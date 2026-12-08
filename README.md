@@ -145,13 +145,14 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   older app, is read that way. A device on no version that speaks it counts for every share, as before.
 - **The server's budget follows the call while it runs.** As the desktop's `serverMemberBudget`: what one viewer gets of
   us, the budget divided by the viewers, goes first to the share's sound, and the camera and the share divide the rest
-  in proportion to what each would be sent at, neither below its floor nor above what was chosen. The camera is counted
-  with everybody in the call; the share with the people who see it (`MatrixRtcServerBudget.shareViewers`: watching it,
-  and older apps), so a share nobody watches is not held for viewers it does not have. It is applied again on the
-  running publications, which go on being received, whenever people come or go, start or stop watching, the camera is
-  turned on or off, or the share or its sound starts, stops or changes (the core's `FfiLocalTrack.setVideoEncoding`,
-  from `0.5.0-intercom.7`). The share sheet's line says what the share would be held to, the running one's for the
-  people who see it.
+  in proportion to what each would be sent at, neither below its floor nor above what was chosen. The viewers are
+  everybody in the call but us, for the share as for the camera, as the desktop and spec-multistream §5 count them,
+  watching or not. It is applied again on the running publications, which go on being received, whenever people come
+  or go, the camera is turned on or off, or the share or its sound starts, stops or changes (the core's
+  `FfiLocalTrack.setVideoEncoding`, from `0.5.0-intercom.7`). The share sheet's line says what the share would be held
+  to. Counting only the people who see the share (`MatrixRtcServerBudget.shareViewers`: watching it, and older apps) is
+  built and tested but off (`DefaultElementCallController`'s `budgetCountsShareWatchers`), to be turned on together
+  with the desktop's.
 - **A running share's quality, changed while it runs.** The share sheet of a running share is its Edit stream ("Viewers
   keep watching"), opened from Edit on the sharing banner, a long press on the share button, or beside the share in the
   More sheet: the presets, the resolution, the frame rate and the phone's audio apply at once
@@ -161,9 +162,14 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
 - **A sound when somebody starts sharing.** Element Call's `screen_share_started`, as the desktop plays it, when the
   number of other people's shares rises; not for our own share, not while deafened, at the call's sound level, and once
   for shares that start together (see `docs/sounds.md`). Neither plays anything when a share stops.
-- **Held sideways, the column beside a share ends above the control bar.** The column is drawn and touched only above
-  the bar's place, shown or not (`CallStageLayout.gridClip`); a column with more tiles than it shows has slightly
-  smaller tiles and shows the top of the next one above the bar, and scrolls. On tablets and wide windows as on phones.
+- **Held sideways, the column beside a share is never under the control bar.** The stage is told where the bar is
+  across it (`CallStage`'s `controlsWidth`). Where the bar is beside the column, as on most phones and tablets, the
+  column runs to the bottom as before. Where the bar would reach under it (a small phone, push to talk beside the bar),
+  a column with more tiles than it shows takes slightly smaller tiles, the top of the next one showing above the bar;
+  if the bar still reaches under those, the column is drawn and touched only above the bar's place, shown or not
+  (`CallStageLayout.gridBottom`). The top bar, floating over the stage, ends beside the column where its settings button
+  would be on the column's first tile, and a share's own buttons at its top-left corner (the eye, Stop watching, a
+  hand) sit beside the minimise button rather than under it.
 
 ### The core
 

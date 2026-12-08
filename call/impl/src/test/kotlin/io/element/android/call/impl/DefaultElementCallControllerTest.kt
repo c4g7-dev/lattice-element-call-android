@@ -2987,8 +2987,8 @@ class DefaultElementCallControllerTest {
         assertThat(controller.state.value?.screenShareServerLimitBps).isEqualTo(2_000)
         controller.setScreenShareEnabled(MatrixRtcScreenCaptureToken(Intent()))
         runCurrent()
-        // Nobody watches yet.
-        assertThat(controller.state.value?.screenShareServerLimitBps).isEqualTo(0)
+        // Sent to the four others, watching or not, as the desktop counts them.
+        assertThat(controller.state.value?.screenShareServerLimitBps).isEqualTo(4_000)
         controller.setScreenShareEnabled(null)
         runCurrent()
         assertThat(controller.state.value?.screenShareServerLimitBps).isEqualTo(2_000)

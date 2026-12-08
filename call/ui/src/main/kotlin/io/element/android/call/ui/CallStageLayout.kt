@@ -35,6 +35,12 @@ internal data class CallStageMetrics(
     val spotlightAspect: Float = SPOTLIGHT_ASPECT,
     /** Pixels per dp, for the sizes a layout states in dp (019 R17). */
     val density: Float = 1f,
+    /**
+     * Lattice: where the control bar is across the stage, its left and right edges; the whole width unless told. A column
+     * beside the spotlight ends above the bar only where the bar is under it.
+     */
+    val controlsLeft: Float = 0f,
+    val controlsRight: Float = Float.POSITIVE_INFINITY,
 ) {
     val isLandscape: Boolean get() = width > height
 
@@ -114,10 +120,12 @@ internal data class CallStageLayout(
     val fitsShares: Boolean = false,
     /**
      * Lattice: the line of the stage, in viewport coordinates, below which no grid tile is drawn or touched; null for none.
-     * Held sideways beside a spotlight or a focused tile it is the control bar's place, shown or not: a tile the column
-     * scrolls past is cut there, never drawn under the bar.
+     * Held sideways beside a spotlight or a focused tile, where the control bar reaches under the column, it is the bar's
+     * place, shown or not: a tile the column scrolls past is cut there, never drawn under the bar.
      */
     val gridBottom: Float? = null,
+    /** Lattice: held sideways, the column beside a spotlight or a focused tile, all of its columns, at the stage's height. */
+    val sideColumn: Rect? = null,
 ) {
     data class Input(
         /**
@@ -227,6 +235,7 @@ private fun computeRankedGrid(input: CallStageLayout.Input): CallStageLayout {
         hiddenTileIds = hidden,
         heroStack = heroStack,
         gridBottom = placed.gridBottom,
+        sideColumn = placed.sideColumn,
     )
 }
 
@@ -277,6 +286,7 @@ private fun computeFocus(input: CallStageLayout.Input): CallStageLayout {
         hiddenTileIds = emptySet(),
         heroStack = null,
         gridBottom = placed.gridBottom,
+        sideColumn = placed.sideColumn,
     )
 }
 
@@ -286,6 +296,7 @@ private data class Placement(
     val spotlight: Rect?,
     val contentHeight: Float,
     val gridBottom: Float? = null,
+    val sideColumn: Rect? = null,
 )
 
 /** How many whole tiles the landscape spotlight's column shows (R31). */
@@ -324,18 +335,35 @@ private fun placeWithSpotlight(gridTileIds: List<String>, metrics: CallStageMetr
 /**
  * Lattice: held sideways, the spotlight (or a focused tile) and a column showing [visibleRows] whole tiles on its trailing side.
  *
- * The column ends at the control bar's place, shown or not ([CallStageLayout.gridBottom]): what it shows is above the bar, and a
- * tile it scrolls past is cut there rather than drawn under the bar, so nothing moves when the bar comes and goes. A column
- * with more tiles than it shows scrolls, its tiles then a little smaller so that a part of the next one ([COLUMN_PEEK]) shows
- * above the bar too, and its last tile comes clear of the bar at the end (R44). The spotlight is the full height, its picture
- * running under the bar. On a stage wider than the spotlight can use at that height, 16:9, by a column's width or more (a
- * tablet's half in split screen, a wide window), the spotlight keeps that width, a column with more tiles than it shows takes
- * more columns while there is room, and the two are centred together with the usual gap between them, rather than the
- * spotlight's picture in the middle of a wide slot and the column at the far edge. Less than a column's width over, the
- * spotlight keeps it rather than leave a sliver of the stage either side. A column shorter than the room above the bar sits
- * as near the stage's middle as the bar lets it.
+ * What the column shows whole is above the control bar's place, shown or not, so nothing moves when the bar comes and goes. A
+ * column with more tiles than it shows scrolls, and its last tile comes clear of the bar at the end (R44). Where the bar is
+ * beside the column, the column runs on to the bottom of the stage. Where the bar reaches under it (a narrow stage, push to
+ * talk beside the bar), a column that scrolls ends at the bar's place ([CallStageLayout.gridBottom]): a tile it scrolls past
+ * is cut there rather than drawn under the bar, and the tiles are a little smaller so that a part of the next one
+ * ([COLUMN_PEEK]) shows above the bar; should the smaller column then clear the bar, it runs on to the bottom too.
+ *
+ * The spotlight is the full height, its picture running under the bar. On a stage wider than the spotlight can use at that
+ * height, 16:9, by a column's width or more (a tablet's half in split screen, a wide window), the spotlight keeps that width,
+ * a column with more tiles than it shows takes more columns while there is room, and the two are centred together with the
+ * usual gap between them, rather than the spotlight's picture in the middle of a wide slot and the column at the far edge.
+ * Less than a column's width over, the spotlight keeps it rather than leave a sliver of the stage either side. A column
+ * shorter than the room above the bar sits as near the stage's middle as the bar lets it.
  */
 private fun placeBesideSpotlight(tileIds: List<String>, metrics: CallStageMetrics, visibleRows: Int): Placement {
+    val whole = placeColumn(tileIds, metrics, visibleRows, peeks = false)
+    if (!whole.isOverControls(metrics)) return whole
+    val peeking = placeColumn(tileIds, metrics, visibleRows, peeks = true)
+    if (!peeking.isOverControls(metrics)) return peeking
+    return peeking.copy(gridBottom = (2 * metrics.margin + metrics.heightAboveControls).coerceAtMost(metrics.height))
+}
+
+/** Lattice: whether the control bar reaches under the side column: the two overlap across the stage. */
+private fun Placement.isOverControls(metrics: CallStageMetrics): Boolean {
+    val column = sideColumn ?: return false
+    return metrics.controlsRight > column.left && metrics.controlsLeft < column.right
+}
+
+private fun placeColumn(tileIds: List<String>, metrics: CallStageMetrics, visibleRows: Int, peeks: Boolean): Placement {
     val gap = metrics.gap
     val margin = metrics.margin
     val columnHeight = metrics.heightAboveControls
@@ -352,8 +380,12 @@ private fun placeBesideSpotlight(tileIds: List<String>, metrics: CallStageMetric
         1 + min(wanted - 1, floor((wholeAvailable - widest) / (wholeWidth + gap)).toInt())
     }
     val rowCount = ceil(tileIds.size / columns.toFloat()).toInt()
-    // The whole rows and a part of the next one between the top margin and the bar's place.
-    val tileHeight = if (rowCount > visibleRows) (columnHeight + margin - visibleRows * gap) / (visibleRows + COLUMN_PEEK) else wholeHeight
+    // Peeking, the whole rows and a part of the next one between the top margin and the bar's place.
+    val tileHeight = if (peeks && rowCount > visibleRows) {
+        (columnHeight + margin - visibleRows * gap) / (visibleRows + COLUMN_PEEK)
+    } else {
+        wholeHeight
+    }
     val tileWidth = tileHeight * metrics.tileAspect
     val spotlight = if (isNarrow) {
         Rect(0f, 0f, metrics.width - margin - tileWidth - gap, metrics.height)
@@ -364,9 +396,10 @@ private fun placeBesideSpotlight(tileIds: List<String>, metrics: CallStageMetric
     }
     val blockHeight = (rowCount * (tileHeight + gap) - gap).coerceAtLeast(0f)
     val top = ((metrics.height - blockHeight) / 2).coerceAtMost(margin + columnHeight - blockHeight).coerceAtLeast(margin)
-    val rows = placeRows(tileIds, columns, left = spotlight.right + gap, top = top, tileWidth = tileWidth, tileHeight = tileHeight, gap = gap)
-    val bottom = (2 * margin + columnHeight).coerceAtMost(metrics.height)
-    return Placement(rows.tiles, rows.positions, spotlight, contentHeight(rows.bottom, metrics), gridBottom = bottom)
+    val left = spotlight.right + gap
+    val rows = placeRows(tileIds, columns, left = left, top = top, tileWidth = tileWidth, tileHeight = tileHeight, gap = gap)
+    val sideColumn = Rect(left, 0f, left + columns * (tileWidth + gap) - gap, metrics.height)
+    return Placement(rows.tiles, rows.positions, spotlight, contentHeight(rows.bottom, metrics), sideColumn = sideColumn)
 }
 
 /**

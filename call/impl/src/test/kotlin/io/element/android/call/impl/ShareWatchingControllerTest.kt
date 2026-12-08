@@ -145,8 +145,26 @@ class ShareWatchingControllerTest {
     }
 
     @Test
-    fun `Lattice - the server's budget counts the people who see our share, as they start and stop watching`() = runTest {
-        val (_, rtcCall, session) = aCallWithAdaSharing(serverBudget = { 20.0 })
+    fun `Lattice - the server's budget counts everybody for our share, watching or not, as the desktop does`() = runTest {
+        val (controller, rtcCall, session) = aCallWithAdaSharing(serverBudget = { 20.0 })
+        rtcCall.memberCount.value = 3
+        runCurrent()
+        val sent = session.serverBudgets.size
+
+        session.setScreenShareEnabled(enabled = true, token = MatrixRtcScreenCaptureToken(Intent()), options = MatrixRtcScreenShareOptions.DEFAULT)
+        runCurrent()
+        val benWatches = WatchingCodec.encode(A_ROOM_ID.value, "BENDEVICE", setOf(WatchDevice(ME.value, "MYDEVICE")))
+        rtcCall.receivedToDevice.emit(WatchingCodec.EVENT_TYPE to MatrixRtcToDeviceMessage(BEN.value, benWatches, isEncrypted = true))
+        runCurrent()
+
+        // Both others, whoever watches: the share is never held for fewer than the call's members.
+        assertThat(session.serverBudgets.drop(sent - 1).toSet()).containsExactly(MatrixRtcServerBudget(mbps = 20.0, viewers = 2))
+        assertThat(controller.state.value?.shareViewers?.get(session.localMemberId)).containsExactly(ElementCallShareViewer(BEN, isOlderApp = false))
+    }
+
+    @Test
+    fun `Lattice - counting the share's watchers, the server's budget follows them as they start and stop watching`() = runTest {
+        val (_, rtcCall, session) = aCallWithAdaSharing(serverBudget = { 20.0 }, budgetCountsShareWatchers = true)
         rtcCall.memberCount.value = 3
         runCurrent()
         assertThat(session.serverBudgets.last()).isEqualTo(MatrixRtcServerBudget(mbps = 20.0, viewers = 2))
@@ -192,6 +210,7 @@ class ShareWatchingControllerTest {
     private fun TestScope.aCallWithAdaSharing(
         preferencesStore: FakeElementCallPreferencesStore = FakeElementCallPreferencesStore(),
         serverBudget: ElementCallServerBudget? = null,
+        budgetCountsShareWatchers: Boolean = false,
     ): Triple<DefaultElementCallController, FakeMatrixRtcCall, FakeMatrixRtcMediaSession> {
         val rtcClient = FakeMatrixRtcClient()
         val controller = DefaultElementCallController(
@@ -208,6 +227,7 @@ class ShareWatchingControllerTest {
             preferencesStore = preferencesStore,
             analytics = NoOpElementCallAnalytics,
             pinger = CallServerPinger.NONE,
+            budgetCountsShareWatchers = budgetCountsShareWatchers,
         )
         controller.startCall(ElementCallData(roomId = A_ROOM_ID, isAudioCall = false, isStartingCall = true))
         controller.setMicrophonePermissionGranted(true)
