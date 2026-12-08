@@ -77,6 +77,7 @@ import io.element.android.call.impl.audio.CallSoundEffectRenderer
 import io.element.android.call.impl.audio.GENERIC_REACTION_SOUND
 import io.element.android.call.impl.audio.JoinLeaveSoundPolicy
 import io.element.android.call.impl.audio.RaisedHandSoundPolicy
+import io.element.android.call.impl.audio.ScreenShareSoundPolicy
 import io.element.android.call.impl.audio.voiceCue
 import io.element.android.call.impl.connection.CallConnectionMeter
 import io.element.android.call.impl.connection.CallServerBudget
@@ -115,12 +116,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
@@ -402,6 +405,9 @@ internal class DefaultElementCallController(
     private var call: MatrixRtcMediaSession? = null
     private var joinLeaveSoundPolicy: JoinLeaveSoundPolicy? = null
     private var raisedHandSoundPolicy: RaisedHandSoundPolicy? = null
+
+    /** Lattice: the sound of somebody else starting to share their screen, for the call that runs. */
+    private var screenShareSoundPolicy: ScreenShareSoundPolicy? = null
     private var soundEffectRenderer: CallSoundEffectRenderer? = null
     private var composedTiles: Set<MatrixRtcTileId> = emptySet()
     private var detailWindow: MatrixRtcDetailWindow? = null
@@ -994,6 +1000,7 @@ internal class DefaultElementCallController(
         // ringback plays through the call's audio (030 R24), on whatever output the picker shows.
         joinLeaveSoundPolicy = JoinLeaveSoundPolicy(options.participantCapForJoinLeaveSounds)
         raisedHandSoundPolicy = RaisedHandSoundPolicy()
+        screenShareSoundPolicy = ScreenShareSoundPolicy()
         soundEffectRenderer = platform.createCallSoundEffectRenderer(preferences.value.soundEffectsVolume)
         // Communication mode is device-wide state we borrow, held for as long as the call runs and
         // handed back in endCall(). Routing choices do not stick outside that mode, so the speaker
@@ -1027,6 +1034,16 @@ internal class DefaultElementCallController(
             audioDeviceController.selectedDevice.collect { value -> updateState { it.copy(selectedAudioDevice = value) } }
         }
     }
+
+    /**
+     * Lattice: how many people see our screen share (watching it, and older apps), while we share and watching runs; null
+     * otherwise, which the server's budget counts as everybody in the call.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun ownShareViewerCount(call: MatrixRtcMediaSession): Flow<Int?> =
+        watchCoordinator.flatMapLatest { coordinator ->
+            coordinator?.outcome?.map { outcome -> outcome.viewers[call.localMemberId]?.size } ?: flowOf(null)
+        }.distinctUntilChanged()
 
     /**
      * Lattice: opt-in watching (spec-watching) for as long as the call runs: the members and the setting go in, and what
@@ -1186,8 +1203,9 @@ internal class DefaultElementCallController(
         // Lattice: the codec the card names, Auto as what it stands for.
         launch { followConnection(connected, if (videoCodec == MatrixRtcVideoCodec.AUTO) MatrixRtcVideoCodec.autoCodec else videoCodec) }
 
-        // Lattice: the server's budget follows the people in the call. The core sets a publication's encoding once, when it
-        // publishes, so the camera the call joins with waits for the budget, briefly, to be published under it.
+        // Lattice: the server's budget follows the people in the call, and the people who watch our screen while we share
+        // it: the session changes the running publications' encodings as they come, go and start or stop watching. The
+        // camera the call joins with waits for the budget, briefly, to be published under it from the first frame.
         val budgetChanges = MutableStateFlow(0)
         serverBudget?.let { budget ->
             if (wantsCamera && _state.value?.isCameraPermissionGranted == true) {
@@ -1195,13 +1213,28 @@ internal class DefaultElementCallController(
                     connected.setServerBudget(MatrixRtcServerBudget(mbps = mbps, viewers = CallServerBudget.viewersOf(joined.memberCount.value)))
                 }
             }
-            launch { budget.follow(joined.memberCount, connected) { budgetChanges.update { it + 1 } } }
+            launch {
+                budget.follow(joined.memberCount, connected, shareViewers = ownShareViewerCount(connected)) { budgetChanges.update { it + 1 } }
+            }
         }
-        // Lattice: what the share sheet says the server will hold the next share to, as the budget and the kept options change.
+        // Lattice: what the share sheet says the server holds the share to, the running one or the next, as the budget, the
+        // kept options, the share and the camera change.
         launch {
-            combine(budgetChanges, preferences.map { it.screenShare }.distinctUntilChanged()) { _, options -> connected.screenShareLimitBps(options) }
+            combine(
+                budgetChanges,
+                preferences.map { it.screenShare }.distinctUntilChanged(),
+                connected.isScreenSharing,
+                connected.isCameraEnabled,
+            ) { _, options, _, _ -> connected.screenShareLimitBps(options) }
                 .distinctUntilChanged()
                 .collect { limit -> updateState { it.copy(screenShareServerLimitBps = limit) } }
+        }
+        // Lattice: a running share follows the share sheet's options as they change, without stopping: viewers keep
+        // watching. The options it started with change nothing.
+        launch {
+            preferences.map { it.screenShare }.distinctUntilChanged().conflate().collect { options ->
+                if (connected.isScreenSharing.value) connected.changeScreenShare(options)
+            }
         }
 
         // A video call starts with the camera on. The caller asked for video and the callee
@@ -1246,6 +1279,7 @@ internal class DefaultElementCallController(
                     Timber.i("ElementCall: the call ended, ${status.reason}")
                     joinLeaveSoundPolicy?.silence()
                     raisedHandSoundPolicy?.silence()
+                    screenShareSoundPolicy?.silence()
                     // The caller is told, and dismisses it (030 R4); every other end closes the screen at once.
                     if (status.reason == MatrixRtcCallEnd.RingNotSent) {
                         updateState { it.copy(connection = ElementCallConnection.RingNotSent((it.connection as? ElementCallConnection.Calling)?.callee)) }
@@ -1285,6 +1319,13 @@ internal class DefaultElementCallController(
         observe { call.tiles.collect { value -> updateState { it.copy(roster = value) } } }
         observe { call.interruptions.collect { interruptionRecord.value = it } }
         observe { followShares(call) }
+        // Lattice: a sound when somebody else starts sharing their screen, as on the desktop; ours makes none.
+        observe {
+            call.tiles
+                .map { roster -> roster.order.filter { it.id.memberId != call.localMemberId }.mapNotNullTo(mutableSetOf()) { it.id.shareKey }.size }
+                .distinctUntilChanged()
+                .collect { count -> playScreenShareSound(count) }
+        }
         keySpells.clear()
         observe {
             // From both the tiles and the record: a change reaches the tiles first (C5), and a spell has to have begun by
@@ -1453,6 +1494,15 @@ internal class DefaultElementCallController(
         if (plays) soundEffectRenderer?.play(CallSoundEffect.RAISE_HAND)
     }
 
+    /** Lattice: [count] other people's shares run now. */
+    private fun playScreenShareSound(count: Int) {
+        val plays = screenShareSoundPolicy?.shouldPlay(count, platform.elapsedRealtimeMs(), isDeafened = _state.value?.isDeafened == true) == true
+        if (plays) {
+            Timber.i("ElementCall: a screen share started, $count running: playing")
+            soundEffectRenderer?.play(CallSoundEffect.SCREEN_SHARE_STARTED)
+        }
+    }
+
     /** [report] is required, so no failure reaches analytics as `other` by default (044 C7). */
     private fun fail(attempt: ElementCallAnalyticsReporter, report: FailureReport, failure: ElementCallFailure, message: String = failure.logText()) {
         Timber.w("ElementCall: $message")
@@ -1481,6 +1531,7 @@ internal class DefaultElementCallController(
             // First: nothing below may sound like people leaving.
             joinLeaveSoundPolicy?.silence()
             raisedHandSoundPolicy?.silence()
+            screenShareSoundPolicy?.silence()
             endedCallData = _state.value?.callData
             // Before any teardown (044 R13, C3). An end the core already reported has made these no-ops; one it has set but
             // the status observer has not reached yet is still the core's.
@@ -1510,6 +1561,7 @@ internal class DefaultElementCallController(
             endingJoinLeaveSoundPolicy = joinLeaveSoundPolicy
             joinLeaveSoundPolicy = null
             raisedHandSoundPolicy = null
+            screenShareSoundPolicy = null
             soundEffectRenderer?.stopLoop()
             endingSoundEffectRenderer = soundEffectRenderer
             soundEffectRenderer = null

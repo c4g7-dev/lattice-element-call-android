@@ -360,7 +360,11 @@ fun rememberElementCallScreenState(
             ElementCallScreenEvent.ToggleScreenShare -> {
                 presentedSheet = null
                 when {
-                    current?.isScreenSharing == true -> controller.setScreenShareEnabled(token = null)
+                    current?.isScreenSharing == true -> {
+                        controller.setScreenShareEnabled(token = null)
+                        // Lattice: stopped from its Edit stream, which has nothing left to edit.
+                        if (settingsSheet == ElementCallSettingsSheet.SCREEN_SHARE) settingsSheet = null
+                    }
                     // Lattice: shared before, so straight to the system's dialog with the kept choices, as the desktop's button.
                     preferences.hasChosenScreenShare -> navigator.requestScreenCapture()
                     else -> settingsSheet = ElementCallSettingsSheet.SCREEN_SHARE

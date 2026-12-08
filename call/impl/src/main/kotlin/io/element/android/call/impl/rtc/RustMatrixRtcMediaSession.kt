@@ -50,10 +50,13 @@ import io.element.android.call.impl.rtc.media.ScreenAudioCapture
 import io.element.android.call.impl.rtc.media.ScreenAudioEncoding
 import io.element.android.call.impl.rtc.media.ScreenAudioFormat
 import io.element.android.call.impl.rtc.media.ScreenVideoCapture
+import io.element.android.call.impl.rtc.media.ShareFormat
+import io.element.android.call.impl.rtc.media.ShareFormatChange
 import io.element.android.call.impl.rtc.media.VideoFormat
 import io.element.android.call.impl.util.runCatchingExceptions
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
@@ -361,11 +364,16 @@ internal class RustMatrixRtcMediaSession(
      */
     private var screenTrack: FfiLocalTrack? = null
 
-    /** Lattice: the server's budget, as our camera and screen are published under it. */
+    /** Lattice: the server's budget, as our camera and screen are sent under it. */
     private val publicationBudgets = PublicationBudgets()
+
+    /** Lattice: what the running share sends; null while none runs. Started, changed and stopped one at a time, under [shareMutex]. */
+    private var runningShare: ShareFormat? = null
+    private val shareMutex = Mutex()
 
     override fun setServerBudget(budget: MatrixRtcServerBudget?) {
         publicationBudgets.budget = budget
+        applyBudgets()
     }
 
     override fun serverLimitBps(kind: MatrixRtcStreamKind): Long? =
@@ -376,7 +384,27 @@ internal class RustMatrixRtcMediaSession(
         // The size and the bitrate the share would start with, as setScreenShareEnabled works them out.
         val (width, height) = screenCapture.captureSize(format.maxEdge)
         if (width <= 0 || height <= 0) return null
-        return publicationBudgets.screenLimit(width, height, VideoFormat.screenBitrate(width, height, format.framesPerSecond))
+        val audio = if (format.sharesDeviceAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) format.audioBitrate.toLong() else 0L
+        return publicationBudgets.screenLimit(width, height, VideoFormat.screenBitrate(width, height, format.framesPerSecond), audio)
+    }
+
+    /**
+     * Lattice: the server's budget onto the camera and the screen as they are published now, where it holds either to
+     * other than it was last set to: changed on the running publications, which go on being received. On the FFI's one
+     * thread, so the changes go out in order.
+     */
+    private fun applyBudgets() {
+        callScope.launch(ffiDispatcher) {
+            val tracks = buildMap {
+                cameraTrack?.let { put(MatrixRtcStreamKind.CAMERA, it) }
+                screenTrack?.let { put(MatrixRtcStreamKind.SCREEN_SHARE, it) }
+            }
+            publicationBudgets.wanted(tracks.keys).forEach { (kind, encoding) ->
+                runCatchingExceptions { tracks.getValue(kind).setVideoEncoding(encoding) }
+                    .onSuccess { publicationBudgets.applied(kind, encoding) }
+                    .onFailure { Timber.w(it, "MatrixRTC: could not change the encoding of the $kind") }
+            }
+        }
     }
 
     /** What the device plays, captured with the share and published beside it for as long as the share runs. */
@@ -915,6 +943,9 @@ internal class RustMatrixRtcMediaSession(
                     )
                 )
             }.also { cameraTrack = it }
+            // Lattice: from now on the camera takes its part of the server's budget again.
+            publicationBudgets.setCameraSending(true)
+            applyBudgets()
             videoCapture.start(track, camera)
             // Read back rather than assumed: a device with no front camera starts on the back one.
             _isFrontCamera.value = videoCapture.isFrontFacing
@@ -926,6 +957,9 @@ internal class RustMatrixRtcMediaSession(
             // learns about it afterwards has already been shown a frozen picture.
             setTransportMuted(muted = true)
             videoCapture.stop()
+            // Lattice: a camera off takes nothing from the server's budget, which the screen has again.
+            publicationBudgets.setCameraSending(false)
+            applyBudgets()
         }
         _isCameraEnabled.value = enabled
         Timber.i("MatrixRTC: camera ${if (enabled) "enabled" else "disabled"} for $localMemberId")
@@ -945,86 +979,134 @@ internal class RustMatrixRtcMediaSession(
         token: MatrixRtcScreenCaptureToken?,
         options: MatrixRtcScreenShareOptions,
     ): Result<Unit> =
+        // Lattice: one at a time with a change of the running share.
         runCatchingExceptions {
-            if (isCapturingScreen == enabled) return@runCatchingExceptions
-
-            if (enabled) {
-                val resultData = token?.resultData
-                if (resultData == null) {
-                    Timber.w("MatrixRTC: cannot share the screen without the user's grant")
-                    return@runCatchingExceptions
-                }
-                val format = options.normalized()
-                val size = screenCapture.captureSize(format.maxEdge)
-                val (width, height) = size
-                val bitrate = VideoFormat.screenBitrate(width, height, format.framesPerSecond)
-                // Always a fresh publication: stopping unpublishes, which kills the handle, so unlike
-                // the camera there is never a track left over to reuse. The elvis is a guard against
-                // an enable that failed after publishing, not a reuse path.
-                val track = screenTrack ?: withContext(ffiDispatcher) {
-                    mediaSession.publish(
-                        FfiPublishOptions(
-                            kind = FfiStreamKind.SCREEN_SHARE,
-                            audio = null,
-                            // The size of the frames that will arrive, which is what the one layer is encoded at.
-                            video = FfiVideoSourceConfig(width = width.toUInt(), height = height.toUInt()),
-                            // One sharp layer rather than three soft ones: text is the whole point of a
-                            // share, and the layers below the top one are never worth their bitrate for it.
-                            // A single layer is one the SFU addresses as the lowest, so a viewer drawing
-                            // the share in a small tile still asks for it and dynacast leaves it running.
-                            // The core publishes a screen with the resolution kept and frames dropped
-                            // when the uplink runs short.
-                            simulcast = false,
-                            // Unmuted by setScreenShareMuted below, once the projection has actually
-                            // started - the reason that call is ordered after screenCapture.start.
-                            muted = true,
-                            videoCodec = videoCodec.toFfi(),
-                            // Lattice: held to the server's budget, with the viewers there are now, where it lowers it.
-                            videoEncoding = publicationBudgets.screenEncoding(width, height, bitrate, format.framesPerSecond),
-                        )
-                    )
-                }.also { screenTrack = it }
-
-                // Capture before unmuting: the projection can still be refused here - the token is
-                // spent, the foreground service may not have the right type - and a peer told to
-                // expect a screen that never arrives is shown a grey rectangle indefinitely.
-                val started = screenCapture.start(
-                    track = track,
-                    permissionData = resultData,
-                    size = size,
-                    framesPerSecond = format.framesPerSecond,
-                    // The user can end the share from the cast notification, which no part of the
-                    // capturer interface reports. Without this the button would go on saying "stop
-                    // sharing" for a share that had already stopped.
-                    onStopped = { callScope.launch { setScreenShareEnabled(enabled = false) } },
-                )
-                if (!started) {
-                    // Retracted rather than left muted: nothing will ever capture into this
-                    // publication, and a peer that can see it draws a tile for it.
-                    unpublishScreenShare()
-                    return@runCatchingExceptions
-                }
-                setScreenShareMuted(muted = false)
-                Timber.i("MatrixRTC: sharing the screen at ${width}x$height, ${format.framesPerSecond} fps, up to ${bitrate / 1000} kbit/s")
-                if (format.sharesDeviceAudio) startScreenShareAudio(format.audioBitrate)
-            } else {
-                // Capture first here, unlike the camera, which mutes the transport first so a peer is
-                // never shown a frozen picture. Unpublishing is not a state a peer can be shown - the
-                // stream goes away - so there is nothing to order against, and stopping capture first
-                // is what guarantees no frame reaches a track that is being torn down.
-                // `stopCapture()` blocks until the capture thread is done.
-                // Latched first: stopping fires the projection's own onStop, which comes back here.
-                isCapturingScreen = false
-                // The audio first: it records from the projection the capturer is about to release.
-                stopScreenShareAudio()
-                screenCapture.stop()
-                unpublishScreenShare()
-            }
-            if (enabled) isCapturingScreen = true
-            Timber.i("MatrixRTC: screen share ${if (enabled) "started" else "stopped"} for $localMemberId")
+            shareMutex.withLock { setScreenShareEnabledLocked(enabled, token, options) }
         }.onFailure {
             Timber.w(it, "MatrixRTC: failed to ${if (enabled) "start" else "stop"} the screen share")
         }
+
+    private suspend fun setScreenShareEnabledLocked(enabled: Boolean, token: MatrixRtcScreenCaptureToken?, options: MatrixRtcScreenShareOptions) {
+        if (isCapturingScreen == enabled) return
+
+        if (enabled) {
+            val resultData = token?.resultData
+            if (resultData == null) {
+                Timber.w("MatrixRTC: cannot share the screen without the user's grant")
+                return
+            }
+            val format = options.normalized()
+            val size = screenCapture.captureSize(format.maxEdge)
+            val (width, height) = size
+            val bitrate = VideoFormat.screenBitrate(width, height, format.framesPerSecond)
+            // Always a fresh publication: stopping unpublishes, which kills the handle, so unlike
+            // the camera there is never a track left over to reuse. The elvis is a guard against
+            // an enable that failed after publishing, not a reuse path.
+            val track = screenTrack ?: withContext(ffiDispatcher) {
+                mediaSession.publish(
+                    FfiPublishOptions(
+                        kind = FfiStreamKind.SCREEN_SHARE,
+                        audio = null,
+                        // The size of the frames that will arrive, which is what the one layer is encoded at.
+                        video = FfiVideoSourceConfig(width = width.toUInt(), height = height.toUInt()),
+                        // One sharp layer rather than three soft ones: text is the whole point of a
+                        // share, and the layers below the top one are never worth their bitrate for it.
+                        // A single layer is one the SFU addresses as the lowest, so a viewer drawing
+                        // the share in a small tile still asks for it and dynacast leaves it running.
+                        // The core publishes a screen with the resolution kept and frames dropped
+                        // when the uplink runs short.
+                        simulcast = false,
+                        // Unmuted by setScreenShareMuted below, once the projection has actually
+                        // started - the reason that call is ordered after screenCapture.start.
+                        muted = true,
+                        videoCodec = videoCodec.toFfi(),
+                        // Lattice: held to the server's budget, with the viewers there are now, where it lowers it.
+                        videoEncoding = publicationBudgets.screenEncoding(width, height, bitrate, format.framesPerSecond),
+                    )
+                )
+            }.also { screenTrack = it }
+
+            // Capture before unmuting: the projection can still be refused here - the token is
+            // spent, the foreground service may not have the right type - and a peer told to
+            // expect a screen that never arrives is shown a grey rectangle indefinitely.
+            val started = screenCapture.start(
+                track = track,
+                permissionData = resultData,
+                size = size,
+                framesPerSecond = format.framesPerSecond,
+                // The user can end the share from the cast notification, which no part of the
+                // capturer interface reports. Without this the button would go on saying "stop
+                // sharing" for a share that had already stopped.
+                onStopped = { callScope.launch { setScreenShareEnabled(enabled = false) } },
+            )
+            if (!started) {
+                // Retracted rather than left muted: nothing will ever capture into this
+                // publication, and a peer that can see it draws a tile for it.
+                unpublishScreenShare()
+                return
+            }
+            setScreenShareMuted(muted = false)
+            Timber.i("MatrixRTC: sharing the screen at ${width}x$height, ${format.framesPerSecond} fps, up to ${bitrate / 1000} kbit/s")
+            if (format.sharesDeviceAudio) startScreenShareAudio(format.audioBitrate)
+            runningShare = ShareFormat.of(format, size)
+        } else {
+            // Capture first here, unlike the camera, which mutes the transport first so a peer is
+            // never shown a frozen picture. Unpublishing is not a state a peer can be shown - the
+            // stream goes away - so there is nothing to order against, and stopping capture first
+            // is what guarantees no frame reaches a track that is being torn down.
+            // `stopCapture()` blocks until the capture thread is done.
+            // Latched first: stopping fires the projection's own onStop, which comes back here.
+            isCapturingScreen = false
+            // The audio first: it records from the projection the capturer is about to release.
+            stopScreenShareAudio()
+            screenCapture.stop()
+            unpublishScreenShare()
+            runningShare = null
+        }
+        if (enabled) isCapturingScreen = true
+        // Lattice: the share and the camera divide the server's budget anew, with the share's sound.
+        applyBudgets()
+        Timber.i("MatrixRTC: screen share ${if (enabled) "started" else "stopped"} for $localMemberId")
+    }
+
+    /**
+     * Lattice: the running share to [options] while it runs, see [ShareFormatChange]: viewers keep watching. Not cancelled
+     * half way: a change begun is a change made.
+     */
+    override suspend fun changeScreenShare(options: MatrixRtcScreenShareOptions): Result<Unit> = runCatchingExceptions {
+        withContext(NonCancellable) {
+            shareMutex.withLock {
+                val running = runningShare?.takeIf { isCapturingScreen } ?: return@withLock
+                val format = options.normalized()
+                val size = screenCapture.captureSize(format.maxEdge)
+                val target = ShareFormat.of(format, size)
+                val change = ShareFormatChange.between(running, target)
+                if (change.isNone) return@withLock
+                if (change.resizesCapture && !screenCapture.changeFormat(size, target.framesPerSecond)) {
+                    Timber.w("MatrixRTC: the screen share goes on at ${running.width}x${running.height}")
+                    return@withLock
+                }
+                publicationBudgets.changeShare(target.width, target.height, target.bitrate, target.framesPerSecond)
+                when (change.audio) {
+                    ShareFormatChange.AudioStep.KEEP -> Unit
+                    ShareFormatChange.AudioStep.START -> startScreenShareAudio(target.audioBitrate)
+                    ShareFormatChange.AudioStep.STOP -> stopScreenShareAudio()
+                    ShareFormatChange.AudioStep.RESTART -> {
+                        stopScreenShareAudio()
+                        startScreenShareAudio(target.audioBitrate)
+                    }
+                }
+                runningShare = target
+                applyBudgets()
+                Timber.i(
+                    "MatrixRTC: the screen share goes on at ${target.width}x${target.height}, ${target.framesPerSecond} fps, " +
+                        "up to ${target.bitrate / 1000} kbit/s, phone audio ${if (target.sharesDeviceAudio) "on" else "off"}"
+                )
+            }
+        }
+    }.onFailure {
+        Timber.w(it, "MatrixRTC: failed to change the screen share")
+    }
 
     /**
      * Retract the screen-share publication, so receivers drop the stream rather than keep an empty
@@ -1083,7 +1165,11 @@ internal class RustMatrixRtcMediaSession(
             }.onFailure { Timber.w(it, "MatrixRTC: could not publish the screen share's audio, sharing the screen without it") }.getOrNull()
         } ?: return
         screenAudioTrack = track
-        if (!capture.start(track, projection)) unpublishScreenShareAudio()
+        if (capture.start(track, projection)) {
+            publicationBudgets.setShareAudio(audioBitrate.toLong())
+        } else {
+            unpublishScreenShareAudio()
+        }
     }
 
     private suspend fun stopScreenShareAudio() {
@@ -1097,6 +1183,7 @@ internal class RustMatrixRtcMediaSession(
                 .onFailure { Timber.w(it, "MatrixRTC: could not unpublish the screen share's audio") }
         }
         screenAudioTrack = null
+        publicationBudgets.setShareAudio(0)
     }
 
     /**
@@ -1152,6 +1239,7 @@ internal class RustMatrixRtcMediaSession(
         cameraTrack = null
         screenTrack = null
         screenAudioTrack = null
+        runningShare = null
         publicationBudgets.clear()
     }
 

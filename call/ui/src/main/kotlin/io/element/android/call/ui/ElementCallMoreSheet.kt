@@ -89,9 +89,10 @@ internal fun ElementCallMoreSheetContent(state: ElementCallScreenState) {
                     isEnabled = state.isScreenSharing || state.isScreenShareStartEnabled,
                     testTag = ElementCallTestTags.SCREEN_SHARE,
                     onClick = { state.eventSink(ElementCallScreenEvent.ToggleScreenShare) },
-                    // Lattice: the row shares at once with the kept choices, so the sheet is beside it, as the desktop's chevron.
+                    // Lattice: the row shares at once with the kept choices, so the sheet is beside it, as the desktop's chevron;
+                    // while sharing, the row stops and the sheet beside it is Edit stream.
                     onOpenShareOptions = { state.eventSink(ElementCallScreenEvent.OpenScreenShareOptions) }
-                        .takeIf { state.sharesScreenAtOnce && !state.isScreenSharing },
+                        .takeIf { state.sharesScreenAtOnce || state.isScreenSharing },
                 )
             }
         }

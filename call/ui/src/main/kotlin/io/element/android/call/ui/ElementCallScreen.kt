@@ -660,6 +660,21 @@ private fun ScreenShareBanner(state: ElementCallScreenState, modifier: Modifier 
                 onClick = ownMemberId?.let { { state.eventSink(ElementCallScreenEvent.ShowShareViewers(it)) } },
                 modifier = Modifier.testTag(ElementCallTestTags.OWN_SHARE_VIEWERS),
             )
+            // Lattice: Edit stream, the running share's sheet, as the desktop's button beside its share.
+            val editDescription = stringResource(R.string.element_call_screen_share_edit_title)
+            TextButton(
+                onClick = { state.eventSink(ElementCallScreenEvent.OpenScreenShareOptions) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .semantics { contentDescription = editDescription }
+                    .testTag(ElementCallTestTags.SCREEN_SHARE_EDIT),
+            ) {
+                Text(
+                    text = stringResource(R.string.element_call_screen_share_edit),
+                    style = ElementCallTheme.typography.bodySmMedium,
+                    color = ElementCallTheme.colors.onOverlay,
+                )
+            }
             TextButton(
                 onClick = { state.eventSink(ElementCallScreenEvent.ToggleScreenShare) },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -757,13 +772,16 @@ private fun CallControlsPill(state: ElementCallScreenState) {
                 )
                 ElementCallBarAction.SCREEN_SHARE -> RoundCallButton(
                     onClick = { state.eventSink(ElementCallScreenEvent.ToggleScreenShare) },
-                    // Lattice: the tap shares at once once a share was chosen; a long press still opens the sheet.
-                    onLongClick = if (state.sharesScreenAtOnce && !state.isScreenSharing) {
+                    // Lattice: the tap shares at once once a share was chosen; a long press still opens the sheet. While
+                    // sharing, the tap stops and a long press opens Edit stream.
+                    onLongClick = if (state.isScreenSharing || state.sharesScreenAtOnce) {
                         { state.eventSink(ElementCallScreenEvent.OpenScreenShareOptions) }
                     } else {
                         null
                     },
-                    onLongClickLabel = stringResource(R.string.element_call_screen_share_options_settings),
+                    onLongClickLabel = stringResource(
+                        if (state.isScreenSharing) R.string.element_call_screen_share_edit_title else R.string.element_call_screen_share_options_settings
+                    ),
                     icon = if (state.isScreenSharing) ElementCallTheme.icons.shareScreenActive else ElementCallTheme.icons.shareScreen,
                     contentDescription = stringResource(
                         if (state.isScreenSharing) R.string.element_call_a11y_stop_screen_share else R.string.element_call_a11y_start_screen_share

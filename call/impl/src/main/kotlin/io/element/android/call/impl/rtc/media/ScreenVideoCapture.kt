@@ -115,6 +115,21 @@ internal class ScreenVideoCapture(private val context: Context) {
     }
 
     /**
+     * Lattice: the running capture at [size] from now on, on the same projection and into the same track: the virtual
+     * display is resized, and the frames that follow have its size, which the encoder follows. [framesPerSecond] is for
+     * the log: the projection sends a frame whenever the screen changes, and the encoder's own limit holds the rate.
+     * False where nothing is captured or the capturer refused.
+     */
+    fun changeFormat(size: Pair<Int, Int>, framesPerSecond: Int): Boolean {
+        val screenCapturer = capturer ?: return false
+        val (width, height) = size
+        return runCatchingExceptions { screenCapturer.changeCaptureFormat(width, height, framesPerSecond) }
+            .onSuccess { Timber.i("MatrixRTC: capturing the screen at ${width}x$height@$framesPerSecond from now on") }
+            .onFailure { Timber.w(it, "MatrixRTC: could not change the screen capture's size") }
+            .isSuccess
+    }
+
+    /**
      * The projection behind a running capture, which playback capture is opened on: the grant is spent once the
      * capturer has claimed it, so there is no second one to ask for. Null when nothing is captured.
      */

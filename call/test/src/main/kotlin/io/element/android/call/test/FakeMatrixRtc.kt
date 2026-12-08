@@ -498,6 +498,14 @@ class FakeMatrixRtcMediaSession(
         return Result.success(Unit)
     }
 
+    /** Lattice: every set of options [changeScreenShare] was given while a share ran, in order. */
+    val screenShareChanges = mutableListOf<MatrixRtcScreenShareOptions>()
+
+    override suspend fun changeScreenShare(options: MatrixRtcScreenShareOptions): Result<Unit> {
+        if (_isScreenSharing.value) screenShareChanges += options
+        return Result.success(Unit)
+    }
+
     /** Ends the share the way the system's cast notification does, with the app never asking. */
     fun stopScreenShareExternally() {
         _isScreenSharing.value = false

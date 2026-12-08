@@ -12,12 +12,14 @@ import com.google.common.truth.Truth.assertThat
 import io.element.android.call.api.ElementCallData
 import io.element.android.call.api.ElementCallOptions
 import io.element.android.call.api.ElementCallRoomContext
+import io.element.android.call.api.ElementCallServerBudget
 import io.element.android.call.api.ElementCallShareViewer
 import io.element.android.call.api.analytics.NoOpElementCallAnalytics
 import io.element.android.call.api.rtc.MatrixRtcDevice
 import io.element.android.call.api.rtc.MatrixRtcMembership
 import io.element.android.call.api.rtc.MatrixRtcScreenCaptureToken
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
+import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcTileId
 import io.element.android.call.api.rtc.MatrixRtcTileKind
 import io.element.android.call.api.rtc.MatrixRtcToDeviceMessage
@@ -143,6 +145,34 @@ class ShareWatchingControllerTest {
     }
 
     @Test
+    fun `Lattice - the server's budget counts the people who see our share, as they start and stop watching`() = runTest {
+        val (_, rtcCall, session) = aCallWithAdaSharing(serverBudget = { 20.0 })
+        rtcCall.memberCount.value = 3
+        runCurrent()
+        assertThat(session.serverBudgets.last()).isEqualTo(MatrixRtcServerBudget(mbps = 20.0, viewers = 2))
+
+        session.setScreenShareEnabled(enabled = true, token = MatrixRtcScreenCaptureToken(Intent()), options = MatrixRtcScreenShareOptions.DEFAULT)
+        runCurrent()
+        // Nobody watches yet: the share is sent to nobody, the camera to both.
+        assertThat(session.serverBudgets.last()).isEqualTo(MatrixRtcServerBudget(mbps = 20.0, viewers = 2, shareViewers = 0))
+
+        val benWatches = WatchingCodec.encode(A_ROOM_ID.value, "BENDEVICE", setOf(WatchDevice(ME.value, "MYDEVICE")))
+        rtcCall.receivedToDevice.emit(WatchingCodec.EVENT_TYPE to MatrixRtcToDeviceMessage(BEN.value, benWatches, isEncrypted = true))
+        runCurrent()
+        assertThat(session.serverBudgets.last()).isEqualTo(MatrixRtcServerBudget(mbps = 20.0, viewers = 2, shareViewers = 1))
+
+        val benStops = WatchingCodec.encode(A_ROOM_ID.value, "BENDEVICE", emptySet<WatchDevice>())
+        rtcCall.receivedToDevice.emit(WatchingCodec.EVENT_TYPE to MatrixRtcToDeviceMessage(BEN.value, benStops, isEncrypted = true))
+        runCurrent()
+        assertThat(session.serverBudgets.last()).isEqualTo(MatrixRtcServerBudget(mbps = 20.0, viewers = 2, shareViewers = 0))
+
+        // The share stops: back to everybody, for the next.
+        session.setScreenShareEnabled(enabled = false)
+        runCurrent()
+        assertThat(session.serverBudgets.last()).isEqualTo(MatrixRtcServerBudget(mbps = 20.0, viewers = 2))
+    }
+
+    @Test
     fun `a share whose sharer's membership names no device is received as before`() = runTest {
         val (_, rtcCall, session) = aCallWithAdaSharing()
 
@@ -161,6 +191,7 @@ class ShareWatchingControllerTest {
     /** Three in the call - us, Ada sharing her screen, Ben - with media up. */
     private fun TestScope.aCallWithAdaSharing(
         preferencesStore: FakeElementCallPreferencesStore = FakeElementCallPreferencesStore(),
+        serverBudget: ElementCallServerBudget? = null,
     ): Triple<DefaultElementCallController, FakeMatrixRtcCall, FakeMatrixRtcMediaSession> {
         val rtcClient = FakeMatrixRtcClient()
         val controller = DefaultElementCallController(
@@ -173,7 +204,7 @@ class ShareWatchingControllerTest {
             roomContextProvider = FakeElementCallRoomContextProvider(
                 roomContext = ElementCallRoomContext(displayName = "A room", isDm = false, members = emptyMap()),
             ),
-            options = ElementCallOptions(),
+            options = ElementCallOptions(serverBudget = serverBudget),
             preferencesStore = preferencesStore,
             analytics = NoOpElementCallAnalytics,
             pinger = CallServerPinger.NONE,

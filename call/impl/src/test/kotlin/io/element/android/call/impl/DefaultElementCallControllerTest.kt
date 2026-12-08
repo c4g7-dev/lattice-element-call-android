@@ -2142,6 +2142,57 @@ class DefaultElementCallControllerTest {
         assertThat(platform.soundEffectRenderers.single().played).containsExactly(CallSoundEffect.RAISE_HAND)
     }
 
+    @Test
+    fun `Lattice - somebody else starting to share plays the desktop's sound, never our own nor while deafened`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val platform = FakeElementCallPlatform()
+        val controller = createController(rtcClient = rtcClient, platform = platform)
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        val session = rtcClient.lastCall?.lastMediaSession!!
+        val renderer = platform.soundEffectRenderers.single()
+        fun shareSounds() = renderer.played.count { it == CallSoundEffect.SCREEN_SHARE_STARTED }
+        val people = arrayOf(aTile(A_REMOTE_MEMBER_ID), aTile(ANOTHER_REMOTE_MEMBER_ID))
+        val ownShare = aTile(session.localMemberId, MatrixRtcTileKind.SCREEN_SHARE)
+        val adasShare = aTile(A_REMOTE_MEMBER_ID, MatrixRtcTileKind.SCREEN_SHARE)
+        val bensShare = aTile(ANOTHER_REMOTE_MEMBER_ID, MatrixRtcTileKind.SCREEN_SHARE)
+        session.tiles.value = aRoster(*people)
+        runCurrent()
+
+        // Ours: nothing.
+        session.tiles.value = aRoster(ownShare, *people)
+        runCurrent()
+        assertThat(shareSounds()).isEqualTo(0)
+
+        // Somebody else's: the sound, once.
+        platform.elapsedRealtimeMs = 10_000
+        session.tiles.value = aRoster(ownShare, adasShare, *people)
+        runCurrent()
+        assertThat(shareSounds()).isEqualTo(1)
+
+        // One stopping makes none (the desktop has no sound for it); one starting again does.
+        platform.elapsedRealtimeMs = 20_000
+        session.tiles.value = aRoster(*people)
+        runCurrent()
+        platform.elapsedRealtimeMs = 30_000
+        session.tiles.value = aRoster(bensShare, *people)
+        runCurrent()
+        assertThat(shareSounds()).isEqualTo(2)
+
+        // Deafened: silent, and what started while deafened is not played on undeafening.
+        controller.setDeafened(true)
+        runCurrent()
+        platform.elapsedRealtimeMs = 40_000
+        session.tiles.value = aRoster(adasShare, bensShare, *people)
+        runCurrent()
+        controller.setDeafened(false)
+        runCurrent()
+        platform.elapsedRealtimeMs = 50_000
+        session.tiles.value = aRoster(adasShare, bensShare, *people)
+        runCurrent()
+        assertThat(shareSounds()).isEqualTo(2)
+    }
+
     /** 034 C4: followed from the start of a call, before the join returns. */
     @Test
     fun `signalling health is followed from the start of the call`() = runTest {
@@ -2884,6 +2935,63 @@ class DefaultElementCallControllerTest {
         call.memberCount.value = 2
         runCurrent()
         assertThat(controller.state.value?.screenShareServerLimitBps).isNull()
+    }
+
+    @Test
+    fun `Lattice - a running share follows the share sheet's options without stopping`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(rtcClient = rtcClient, isScreenSharingEnabled = true)
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        val session = rtcClient.lastCall?.lastMediaSession!!
+        val motion = MatrixRtcScreenShareOptions.DEFAULT.withPreset(MatrixRtcScreenSharePreset.MOTION)
+        val lowBandwidth = MatrixRtcScreenShareOptions.DEFAULT.withPreset(MatrixRtcScreenSharePreset.LOW_BANDWIDTH)
+
+        // Not sharing: the options are the next share's.
+        controller.setScreenShareOptions(motion)
+        runCurrent()
+        controller.setScreenShareEnabled(MatrixRtcScreenCaptureToken(Intent()))
+        runCurrent()
+        assertThat(session.screenShareOptions).containsExactly(motion)
+        // The options it started with change nothing.
+        assertThat(session.screenShareChanges).isEmpty()
+
+        controller.setScreenShareOptions(lowBandwidth)
+        runCurrent()
+        controller.setScreenShareOptions(lowBandwidth.copy(sharesDeviceAudio = false))
+        runCurrent()
+        assertThat(session.screenShareChanges).containsExactly(lowBandwidth, lowBandwidth.copy(sharesDeviceAudio = false)).inOrder()
+        // Changed, never stopped and started again: viewers keep watching.
+        assertThat(session.screenShareCalls).containsExactly(true to true)
+        assertThat(controller.state.value?.isScreenSharing).isTrue()
+
+        // Stopped: the options are the next share's again.
+        controller.setScreenShareEnabled(null)
+        runCurrent()
+        controller.setScreenShareOptions(motion)
+        runCurrent()
+        assertThat(session.screenShareChanges).hasSize(2)
+    }
+
+    @Test
+    fun `Lattice - the share sheet's line follows the share as it starts and stops`() = runTest {
+        val rtcClient = FakeMatrixRtcClient()
+        val controller = createController(rtcClient = rtcClient, serverBudget = { 20.0 }, isScreenSharingEnabled = true)
+        controller.setMicrophonePermissionGranted(true)
+        runCurrent()
+        val session = rtcClient.lastCall?.lastMediaSession!!
+        // What the fake's session answers: the people the share is sent to, while it runs.
+        session.screenShareLimit = { _, budget -> budget?.let { if (session.isScreenSharing.value) 1_000L * it.viewersOfShare else 2_000L } }
+        rtcClient.lastCall!!.memberCount.value = 5
+        runCurrent()
+        assertThat(controller.state.value?.screenShareServerLimitBps).isEqualTo(2_000)
+        controller.setScreenShareEnabled(MatrixRtcScreenCaptureToken(Intent()))
+        runCurrent()
+        // Nobody watches yet.
+        assertThat(controller.state.value?.screenShareServerLimitBps).isEqualTo(0)
+        controller.setScreenShareEnabled(null)
+        runCurrent()
+        assertThat(controller.state.value?.screenShareServerLimitBps).isEqualTo(2_000)
     }
 
     private fun TestScope.createController(

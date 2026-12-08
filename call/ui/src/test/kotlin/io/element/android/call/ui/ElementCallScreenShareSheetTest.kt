@@ -73,4 +73,41 @@ class ElementCallScreenShareSheetTest : RobolectricTest() {
         onNodeWithTag(ElementCallTestTags.SCREEN_SHARE_SERVER_LIMIT).performScrollTo().assertIsDisplayed()
         onNodeWithText("Limited by the server to 2.5 Mbps").assertIsDisplayed()
     }
+
+    @Test
+    fun `while sharing the sheet is Edit stream, changes the running share and stops it`() = runAndroidComposeUiTest<ComponentActivity> {
+        val events = EventsRecorder<ElementCallScreenEvent>(expectEvents = true)
+        val options = MatrixRtcScreenShareOptions.DEFAULT
+        setContent {
+            ElementCallScreenShareContent(
+                state = anElementCallScreenState(isScreenSharing = true, screenShare = options, eventSink = events),
+                isDeviceAudioSupported = true,
+            )
+        }
+
+        onNodeWithText(activity!!.getString(R.string.element_call_screen_share_edit_title)).assertIsDisplayed()
+        onNodeWithTag(ElementCallTestTags.SCREEN_SHARE_EDIT_HINT).assertIsDisplayed()
+        onAllNodesWithTag(ElementCallTestTags.SCREEN_SHARE_START).assertCountEquals(0)
+
+        onNodeWithTag(ElementCallTestTags.screenSharePreset(MatrixRtcScreenSharePreset.LOW_BANDWIDTH)).performClick()
+        onNodeWithTag(ElementCallTestTags.SCREEN_SHARE_STOP).performScrollTo().performClick()
+
+        events.assertList(
+            listOf(
+                ElementCallScreenEvent.SetScreenShareOptions(options.withPreset(MatrixRtcScreenSharePreset.LOW_BANDWIDTH)),
+                ElementCallScreenEvent.ToggleScreenShare,
+            ),
+        )
+    }
+
+    @Test
+    fun `before a share the sheet starts one, and says nothing of viewers`() = runAndroidComposeUiTest<ComponentActivity> {
+        setContent {
+            ElementCallScreenShareContent(state = anElementCallScreenState(isScreenShareAvailable = true), isDeviceAudioSupported = true)
+        }
+        onNodeWithText(activity!!.getString(R.string.element_call_screen_share_options_title)).assertIsDisplayed()
+        onAllNodesWithTag(ElementCallTestTags.SCREEN_SHARE_EDIT_HINT).assertCountEquals(0)
+        onAllNodesWithTag(ElementCallTestTags.SCREEN_SHARE_STOP).assertCountEquals(0)
+        onNodeWithTag(ElementCallTestTags.SCREEN_SHARE_START).performScrollTo().assertIsDisplayed()
+    }
 }

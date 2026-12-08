@@ -62,6 +62,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,8 +79,10 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
@@ -500,6 +505,7 @@ internal fun CallStage(
                 nameInset = if (slot.appearance == CallTileAppearance.Spotlight) spotlightUnderControls else 0.dp,
                 showsWatchControls = !slot.isFullscreen || state.isFullscreenChromeVisible,
                 eventSink = state.eventSink,
+                viewportBottom = layout.gridBottom,
             )
         }
         // The whole grid moves as one layer: a scroll changes this translation and nothing else, so no
@@ -573,7 +579,14 @@ internal fun CallStage(
         if (ownSlot != null && fullscreenId == null && hasOverlay) {
             Box(
                 modifier = Modifier
-                    .animatedSlot(ownSlot.rect, isSticky = ownSlot.isSticky, scrollOffset = scrollOffset, drag = ownDrag.takeIf { isFloating })
+                    .animatedSlot(
+                        ownSlot.rect,
+                        isSticky = ownSlot.isSticky,
+                        scrollOffset = scrollOffset,
+                        drag = ownDrag.takeIf { isFloating },
+                        // Lattice: cut with the tile it sits on.
+                        viewportBottom = layout.gridBottom.takeIf { ownSlot.appearance == CallTileAppearance.Grid },
+                    )
                     .zIndex(if (isFloating) FLOATING_OVERLAY_Z_INDEX else OWN_TILE_OVERLAY_Z_INDEX)
                     .then(
                         if (isFloating) {
@@ -737,6 +750,8 @@ private fun PlacedTile(
     /** Lattice: whether a share's eye and Stop watching are drawn: not while the fullscreen HUD is hidden. */
     showsWatchControls: Boolean,
     eventSink: (ElementCallScreenEvent) -> Unit,
+    /** Lattice: the line below which a grid tile is neither drawn nor touched, see [CallStageLayout.gridBottom]. */
+    viewportBottom: Float? = null,
 ) {
     val pictureInPictureSource = pictureInPictureSourceModifier(isPictureInPictureSource) {
         eventSink(ElementCallScreenEvent.SetPictureInPictureSource(it))
@@ -850,7 +865,14 @@ private fun PlacedTile(
                 val actions = moves + listOfNotNull(fullscreenAction.takeIf { allowsFullscreen && !tile.isUnwatchedShare })
                 if (actions.isNotEmpty()) customActions = actions
             }
-            .animatedSlot(slot.rect, isSticky = slot.isSticky, scrollOffset = scrollOffset, onArrive = { isRaised = slot.isFullscreen }, drag = drag)
+            .animatedSlot(
+                slot.rect,
+                isSticky = slot.isSticky,
+                scrollOffset = scrollOffset,
+                onArrive = { isRaised = slot.isFullscreen },
+                drag = drag,
+                viewportBottom = viewportBottom.takeIf { appearance == CallTileAppearance.Grid },
+            )
             // The spotlight draws over the grid passing underneath it (R27); we draw over the rest
             // for the moment a move overlaps; a tile filling the stage is above everything for the
             // whole of its move, including the tiles on their way out (000 R7).
@@ -968,6 +990,11 @@ internal fun Modifier.animatedSlot(
     onArrive: (() -> Unit)? = null,
     /** Added to the slot at layout time: a finger's offset, which moves the content without recomposing it. */
     drag: Animatable<Offset, AnimationVector2D>? = null,
+    /**
+     * Lattice: the line of the stage, in viewport coordinates, below which a scrolling slot is neither drawn nor touched; null
+     * for none. Only a scrolling slot reads the offset for it, and then in its layer alone, so a scroll still re-places nothing.
+     */
+    viewportBottom: Float? = null,
 ): Modifier {
     val bounds = remember { Animatable(slot, Rect.VectorConverter) }
     val currentOnArrived by rememberUpdatedState(onArrive)
@@ -991,8 +1018,29 @@ internal fun Modifier.animatedSlot(
             val factor = stickyFactor.value
             val shift = if (factor == 0f) 0f else scrollOffset.floatValue * factor
             val dragged = drag?.value ?: Offset.Zero
-            placeable.place((current.left + dragged.x).roundToInt(), (current.top + shift + dragged.y).roundToInt())
+            val x = (current.left + dragged.x).roundToInt()
+            val y = (current.top + shift + dragged.y).roundToInt()
+            if (viewportBottom == null || factor != 0f) {
+                placeable.place(x, y)
+            } else {
+                // In the grid's layer, which the scroll moves up: the line in the slot's own terms.
+                placeable.placeWithLayer(x, y) {
+                    clip = true
+                    shape = CutBelow(viewportBottom + scrollOffset.floatValue - y)
+                }
+            }
         }
+    }
+}
+
+/**
+ * Lattice: a slot cut at [bottom], in its own terms: its layer draws, and its touches are kept, above it only. Anything the
+ * slot draws past its other edges is kept.
+ */
+private data class CutBelow(private val bottom: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val reach = maxOf(size.width, size.height)
+        return Outline.Rectangle(Rect(-reach, minOf(-reach, bottom), size.width + reach, minOf(bottom, size.height + reach)))
     }
 }
 

@@ -16,7 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
@@ -25,20 +27,29 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Lattice: the homeserver's budget for one call, read when the call is asked for, while it is joined, and handed to the
- * call's media session with the viewers there are, as people come and go.
+ * call's media session with the viewers there are, as people come, go, and start or stop watching our screen.
  */
 internal class CallServerBudget(private val reading: Deferred<Double?>) {
     /** The budget, waited for at most [wait]; null without one, or when it is not read by then. */
     suspend fun await(wait: Duration): Double? = withTimeoutOrNull(wait) { reading.await() }
 
-    /** The budget and the viewers of [memberCount] (ourselves included) to [session], for as long as the caller lives. */
-    suspend fun follow(memberCount: Flow<Int>, session: MatrixRtcMediaSession, onApplied: () -> Unit = {}) {
+    /**
+     * The budget, the viewers of [memberCount] (ourselves included) and the people who see our screen share, [shareViewers]
+     * (null while we do not share), to [session], for as long as the caller lives.
+     */
+    suspend fun follow(
+        memberCount: Flow<Int>,
+        session: MatrixRtcMediaSession,
+        shareViewers: Flow<Int?> = flowOf(null),
+        onApplied: () -> Unit = {},
+    ) {
         val mbps = reading.await() ?: return
-        memberCount
-            .map { viewersOf(it) }
+        combine(memberCount.map { viewersOf(it) }, shareViewers) { viewers, ofShare ->
+            MatrixRtcServerBudget(mbps = mbps, viewers = viewers, shareViewers = ofShare?.coerceAtLeast(0))
+        }
             .distinctUntilChanged()
-            .collect { viewers ->
-                session.setServerBudget(MatrixRtcServerBudget(mbps = mbps, viewers = viewers))
+            .collect { budget ->
+                session.setServerBudget(budget)
                 onApplied()
             }
     }

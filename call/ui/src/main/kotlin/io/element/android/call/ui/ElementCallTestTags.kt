@@ -87,6 +87,13 @@ object ElementCallTestTags {
     const val SCREEN_SHARE_AUDIO = "element_call_screen_share_audio"
     const val SCREEN_SHARE_START = "element_call_screen_share_start"
 
+    /** Lattice: Edit stream's line that viewers keep watching, and its button that stops the running share. */
+    const val SCREEN_SHARE_EDIT_HINT = "element_call_screen_share_edit_hint"
+    const val SCREEN_SHARE_STOP = "element_call_screen_share_stop"
+
+    /** Lattice: the banner's button that opens Edit stream. */
+    const val SCREEN_SHARE_EDIT = "element_call_screen_share_edit"
+
     fun screenShareMaxEdge(maxEdge: Int): String = "element_call_screen_share_max_edge_$maxEdge"
 
     fun screenShareFrameRate(framesPerSecond: Int): String = "element_call_screen_share_frame_rate_$framesPerSecond"

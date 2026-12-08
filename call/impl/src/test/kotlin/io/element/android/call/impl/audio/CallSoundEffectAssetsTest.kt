@@ -42,6 +42,12 @@ class CallSoundEffectAssetsTest {
         assertThat(sha256("element_call_raise_hand.mp3")).isEqualTo("0601948ad6e4937cc6bca126f0decb2218037f39f6f7dc99cee359efdb66212b")
     }
 
+    /** Lattice: the desktop's, Element Call's `src/sound/screen_share_started.mp3` unchanged. */
+    @Test
+    fun `the screen share sound is the desktop's`() {
+        assertThat(sha256("element_call_screen_share_started.mp3")).isEqualTo("9b6a19f40bf79be27e498eba698c042cee1d1009ee1847ba2df77a91b94d3151")
+    }
+
     @Test
     fun `the ringback is InterCom's and the end sounds are web's`() {
         assertThat(sha256("element_call_intercom_ringback.ogg")).isEqualTo("1d8cc60f918eaab1e7be9825dc45df13f782baf91e6a58965407f644fe2232a7")

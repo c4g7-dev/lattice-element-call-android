@@ -42,6 +42,7 @@ fails if they drift.
 | `element_call_raise_hand.mp3` | `element-call` `src/sound/raise_hand.mp3` at 25c4f14d | `0601948ad6e4937cc6bca126f0decb2218037f39f6f7dc99cee359efdb66212b` |
 | `element_call_call_declined.mp3` | `element-call` `src/sound/call_declined.mp3` at 956671eef | `bb8d93337c6d8a391fbc7750ce5fb955413ba084183a76c22aba5016f8d0e06b` |
 | `element_call_call_timeout.mp3` | `element-call` `src/sound/call_timeout.mp3` at 956671eef | `c0aed0c09a85d580824847988e6868121c1329997cf8a3df88a42895adbf3ddd` |
+| `element_call_screen_share_started.mp3` | `element-call` `src/sound/screen_share_started.mp3` at 7d00f85a | `9b6a19f40bf79be27e498eba698c042cee1d1009ee1847ba2df77a91b94d3151` |
 | `element_call_reaction_baduntss.mp3` | `element-call` `src/sound/reactions/baduntss.mp3` at eb44fd545 | `48c30e2259598e3de9880d95b1075fcb7aa35a9b41ab94447f22534dc3b3d1e0` |
 | `element_call_reaction_bell.mp3` | `element-call` `src/sound/reactions/bell.mp3` at eb44fd545 | `d489ccd5e386072e9db47c9a332ef4f33130cf940e1ddde55d062835ae197bb8` |
 | `element_call_reaction_cat.mp3` | `element-call` `src/sound/reactions/cat.mp3` at eb44fd545 | `cbf49e888bcf2213145fa43045c3493746c8b2fc3cbebadf6727a244ec60ac4d` |
@@ -55,7 +56,11 @@ fails if they drift.
 | `element_call_reaction_rock.mp3` | `element-call` `src/sound/reactions/rock.mp3` at eb44fd545 | `337166ae2fb7cac96b8c5fd6d2872dfd88105fc59363101846f3d55c30986531` |
 | `element_call_reaction_wave.mp3` | `element-call` `src/sound/reactions/wave.mp3` at eb44fd545 | `4391d019809c9951333cd8ab9f5329b039602334bb55f5855b7852321109a6ac` |
 
-The call sounds were created by Element (`element-call` `src/sound/LICENCE.md`). The mp3s rather than web's `.ogg` twins because iOS cannot
+The call sounds were created by Element (`element-call` `src/sound/LICENCE.md`). `screen_share_started` is not listed
+there: it came with Element Call's "Add screen share sound effect" (#2917, December 2024) and is under that repository's
+own licence, as this library is. Lattice plays it, as the desktop does, when the number of other people's screen shares
+rises (counted from none, so a share running when we join is announced too); never for our own share, not while
+deafened, and once for shares that start within its 1.025 s. Neither has a sound for a share that stops. The mp3s rather than web's `.ogg` twins because iOS cannot
 decode Ogg Vorbis, and both platforms quote the same files.
 
 The reaction sounds are licensed as web's `src/sound/LICENCE.md` says: Pixabay for most, Element's own for `rock`,

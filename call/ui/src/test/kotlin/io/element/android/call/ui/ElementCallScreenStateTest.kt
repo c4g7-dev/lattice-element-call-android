@@ -27,6 +27,7 @@ import io.element.android.call.api.rtc.MatrixRtcPlaybackSource
 import io.element.android.call.api.rtc.MatrixRtcPlaybackVolume
 import io.element.android.call.api.rtc.MatrixRtcReaction
 import io.element.android.call.api.rtc.MatrixRtcScreenShareOptions
+import io.element.android.call.api.rtc.MatrixRtcScreenSharePreset
 import io.element.android.call.api.rtc.MatrixRtcStreamKind
 import io.element.android.call.api.rtc.MatrixRtcStreamRef
 import io.element.android.call.api.rtc.MatrixRtcTile
@@ -322,6 +323,35 @@ class ElementCallScreenStateTest {
             assertThat(awaitItem().screenShareServerLimitBps).isNull()
             controller.state.value = aConnectedSnapshot().copy(isScreenShareAvailable = true, screenShareServerLimitBps = 2_500_000)
             consumeItemsUntilPredicate { it.screenShareServerLimitBps == 2_500_000L }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** Lattice: a running share's sheet is its Edit stream: its choices change the share, and stopping from it closes it. */
+    @Test
+    fun `while sharing the sheet opens as Edit stream, changes the share and closes when it is stopped`() = runTest {
+        val controller = FakeElementCallController(
+            initialState = aConnectedSnapshot().copy(isScreenShareAvailable = true, isScreenSharing = true),
+        )
+        var requestCount = 0
+
+        moleculeFlow(RecompositionMode.Immediate) {
+            rememberElementCallScreenState(controller, aNavigator(onRequestScreenCapture = { requestCount++ }))
+        }.test {
+            consumeItemsUntilPredicate { it.isScreenSharing }.last().eventSink(ElementCallScreenEvent.OpenScreenShareOptions)
+            val sheet = consumeItemsUntilPredicate { it.settingsSheet == ElementCallSettingsSheet.SCREEN_SHARE }.last()
+            val motion = MatrixRtcScreenShareOptions.DEFAULT.withPreset(MatrixRtcScreenSharePreset.MOTION)
+            sheet.eventSink(ElementCallScreenEvent.SetScreenShareOptions(motion))
+            val changed = consumeItemsUntilPredicate { it.screenShare == motion }.last()
+            assertThat(controller.preferences.value.screenShare).isEqualTo(motion)
+            // Changed, not stopped nor asked for again.
+            assertThat(controller.screenShareTokens).isEmpty()
+            assertThat(requestCount).isEqualTo(0)
+
+            changed.eventSink(ElementCallScreenEvent.ToggleScreenShare)
+            consumeItemsUntilPredicate { it.settingsSheet == null }
+            assertThat(controller.screenShareTokens).containsExactly(null)
+            assertThat(requestCount).isEqualTo(0)
             cancelAndIgnoreRemainingEvents()
         }
     }
