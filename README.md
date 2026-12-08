@@ -9,10 +9,10 @@
 ## InterCom changes
 
 Branch `intercom`, based on the upstream tag `v0.1.2`; versions are `<upstream version>-intercom.<n>`. The artifacts
-are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.15`
+are not on Maven Central: `./gradlew publishToMavenLocal` puts `io.element.android:element-call-*:0.1.2-intercom.16`
 into `~/.m2`, where the InterCom fork of Element X Android resolves them.
 
-The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.6`
+The matrix-rust-rtc core is InterCom's own build as well, `io.element.android:matrix-rtc-android:0.5.0-intercom.7`
 from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lattice-matrix-rust-rtc) (branch
 `intercom`, on `v0.5.0`). It is resolved from `~/.m2` too: build and publish it first with that repository's
 `scripts/build-intercom-android.sh` (arm64-v8a only). What it changes is under "The core" below.
@@ -88,8 +88,8 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   share and the camera's top layer are then held to `round(min(chosen, max(budget / max(1, viewers), floor)))`, where
   viewers are everybody in the call but us and the floor is 1.5 Mbit/s at 1080p, in proportion to the pixels: never
   raised, the frame rate left alone. The connection card says so, "Screen share limited by the server to 2.5 Mbit/s".
-  The core sets a track's encoding only when it publishes it, so the viewers of that moment count: a share started
-  again, or the camera turned on, follows those who came or left since.
+  From `0.1.2-intercom.16` the camera, the share and the share's sound divide the budget as the desktop does, and it is
+  applied again while they run (below).
 - **The camera and the share on the minimised bar.** Beside mute and deafen, the bar has the camera, in its four
   states, and the screen share: a share stops at once, and one is started as from the call screen's button.
 - **Mute and deafen without a call.** `ElementCallController.voiceSettings` is the microphone and deafen as the running
@@ -143,10 +143,37 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   `screenShareTileOf`). The watching message gains `shares`, every share watched by number, beside `watching`, which
   names a device only for its first running share, what an older app shows of it; a message without `shares`, from an
   older app, is read that way. A device on no version that speaks it counts for every share, as before.
+- **The server's budget follows the call while it runs.** As the desktop's `serverMemberBudget`: what one viewer gets of
+  us, the budget divided by the viewers, goes first to the share's sound, and the camera and the share divide the rest
+  in proportion to what each would be sent at, neither below its floor nor above what was chosen. The viewers are
+  everybody in the call but us, for the share as for the camera, as the desktop and spec-multistream §5 count them,
+  watching or not. It is applied again on the running publications, which go on being received, whenever people come
+  or go, the camera is turned on or off, or the share or its sound starts, stops or changes (the core's
+  `FfiLocalTrack.setVideoEncoding`, from `0.5.0-intercom.7`). The share sheet's line says what the share would be held
+  to. Counting only the people who see the share (`MatrixRtcServerBudget.shareViewers`: watching it, and older apps) is
+  built and tested but off (`DefaultElementCallController`'s `budgetCountsShareWatchers`), to be turned on together
+  with the desktop's.
+- **A running share's quality, changed while it runs.** The share sheet of a running share is its Edit stream ("Viewers
+  keep watching"), opened from Edit on the sharing banner, a long press on the share button, or beside the share in the
+  More sheet: the presets, the resolution, the frame rate and the phone's audio apply at once
+  (`MatrixRtcMediaSession.changeScreenShare`). The capture is resized on the same projection, the encoder changed on the
+  same publication, so viewers keep watching; only the phone's audio, a publication of its own, is published, retracted
+  or published again at another bitrate. Its button stops the share.
+- **A sound when somebody starts sharing.** Element Call's `screen_share_started`, as the desktop plays it, when the
+  number of other people's shares rises; not for our own share, not while deafened, at the call's sound level, and once
+  for shares that start together (see `docs/sounds.md`). Neither plays anything when a share stops.
+- **Held sideways, the column beside a share is never under the control bar.** The stage is told where the bar is
+  across it (`CallStage`'s `controlsWidth`). Where the bar is beside the column, as on most phones and tablets, the
+  column runs to the bottom as before. Where the bar would reach under it (a small phone, push to talk beside the bar),
+  a column with more tiles than it shows takes slightly smaller tiles, the top of the next one showing above the bar;
+  if the bar still reaches under those, the column is drawn and touched only above the bar's place, shown or not
+  (`CallStageLayout.gridBottom`). The top bar, floating over the stage, ends beside the column where its settings button
+  would be on the column's first tile, and a share's own buttons at its top-left corner (the eye, Stop watching, a
+  hand) sit beside the minimise button rather than under it.
 
 ### The core
 
-`0.5.0-intercom.6` is matrix-rust-rtc `v0.5.0` with these differences, and no others:
+`0.5.0-intercom.7` is matrix-rust-rtc `v0.5.0` with these differences, and no others:
 
 - `FfiPublishOptions` gains `audioEncoding` (bitrate cap, stereo, DTX, RED), `null` by default. A track published
   without it, the microphone included, is published exactly as 0.5.0 does: LiveKit's defaults.
@@ -170,6 +197,10 @@ from the fork [c4g7-dev/lattice-matrix-rust-rtc](https://github.com/c4g7-dev/lat
   first share, as before; the new kinds come last in each enum. As the desktop does, a share numbered above 3 is ignored,
   and of two publications of one member under one share number only the first is kept: the other is not subscribed and
   has no tile and no sound (from `0.5.0-intercom.6`).
+- A published video track's encoding can be changed while it runs: `FfiLocalTrack.setVideoEncoding` sets the top
+  layer's bitrate and frame rate on the same publication, which goes on being received, and keeps them through the
+  LiveKit SDK's own re-encodings (dynacast, a renegotiation); the patched `livekit` crate gains
+  `LocalVideoTrack::set_top_layer_limits` for it (from `0.5.0-intercom.7`).
 - Built for arm64-v8a only, on a developer's machine with Rust 1.100 (stable), not by upstream's release workflow.
   From `0.5.0-intercom.2` the library has a soname and names no directory of that machine; the code is the same.
   Its exported symbols are those of the 0.5.0 library plus the metadata of the one new record.

@@ -88,6 +88,8 @@ internal fun HeroSpotlight(
     onTap: () -> Unit,
     /** Lattice: how far the slot reaches into the control bar's place, which the pill and the dots at its bottom stay above. */
     controlsInset: Dp,
+    /** Lattice: how far the landscape top bar's start button reaches into the slot's top-start corner. */
+    topStartInset: Dp = 0.dp,
 ) {
     val shownIndex = heroIds.indexOf(shownId).coerceAtLeast(0)
     val currentHeroIds by rememberUpdatedState(heroIds)
@@ -167,6 +169,7 @@ internal fun HeroSpotlight(
                 stats = state.tileStats(tile, rect),
                 fit = fit,
                 showName = !isLandscape && !isFullscreen,
+                topStartInset = topStartInset,
                 videoTransform = if (isFullscreen) zoom else VideoTransform.None,
                 onWatch = { state.eventSink(ElementCallScreenEvent.WatchShare(tile.shareKey)) },
                 onStopWatching = { state.eventSink(ElementCallScreenEvent.StopWatchingShare(tile.shareKey)) },

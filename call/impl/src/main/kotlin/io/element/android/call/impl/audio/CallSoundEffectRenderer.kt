@@ -28,6 +28,9 @@ internal enum class CallSoundEffect(@RawRes val resId: Int) {
     UNDEAFEN(R.raw.element_call_intercom_undeafen),
     RAISE_HAND(R.raw.element_call_raise_hand),
 
+    // Lattice: somebody else starting to share their screen, the desktop's sound (Element Call's `screen_share_started`).
+    SCREEN_SHARE_STARTED(R.raw.element_call_screen_share_started),
+
     // Lattice: push to talk opening and closing the microphone, the desktop's two glides (tools/sounds/make_ptt_sounds.py).
     PUSH_TO_TALK_ON(R.raw.element_call_lattice_ptt_on),
     PUSH_TO_TALK_OFF(R.raw.element_call_lattice_ptt_off),

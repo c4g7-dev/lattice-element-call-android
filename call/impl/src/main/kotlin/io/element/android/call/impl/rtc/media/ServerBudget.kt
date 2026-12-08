@@ -7,7 +7,6 @@
 
 package io.element.android.call.impl.rtc.media
 
-import io.element.android.call.api.rtc.MatrixRtcServerBudget
 import io.element.android.call.api.rtc.MatrixRtcVideoCodec
 import kotlin.math.abs
 import kotlin.math.max
@@ -15,12 +14,9 @@ import kotlin.math.min
 import kotlin.math.roundToLong
 
 /**
- * Lattice: the homeserver's budget for calls, applied to what we send as the desktop applies it.
- *
- * The media server sends a copy of our screen share, and of our camera's top layer, to every viewer, so each gets the
- * budget divided by the viewers (one at the least). It never goes below a floor that keeps the picture usable,
- * 1.5 Mbit/s for 1080p and in proportion to the pixels for other sizes, and never above what would be sent without it:
- * the budget only ever lowers. The frame rate is left as it is.
+ * Lattice: the homeserver's budget for calls, applied to what we send as the desktop applies it: divided between our
+ * tracks by [serverMemberBudget], never below a floor that keeps a picture usable, 1.5 Mbit/s for 1080p and in
+ * proportion to the pixels for other sizes, and never above what would be sent without it.
  */
 internal object ServerBudget {
     /** The least a server may publish, 1 kbit/s, and the most, 100 Gbit/s: anything else is a mistake, and no budget. */
@@ -40,25 +36,6 @@ internal object ServerBudget {
     fun floor(pixels: Long): Long {
         val known = if (pixels > 0) pixels else PIXELS_1080P
         return (FLOOR_1080P_BPS.toDouble() * known / PIXELS_1080P).roundToLong()
-    }
-
-    /**
-     * The bitrate of a picture of [pixels] that would be sent at [chosen] bit/s, under a budget of [budgetMbps] shared by
-     * [viewers]: `round(min(chosen, max(budget / max(1, viewers), floor)))`.
-     */
-    fun bitrate(chosen: Long, pixels: Long, viewers: Int, budgetMbps: Double): Long {
-        val perViewer = budgetMbps * 1_000_000 / max(1, viewers)
-        return min(chosen.toDouble(), max(perViewer, floor(pixels).toDouble())).roundToLong()
-    }
-
-    /**
-     * What [budget] holds a picture of [width] by [height] that would be sent at [chosen] bit/s to, or null where there
-     * is no budget or it does not lower it.
-     */
-    fun limit(chosen: Long, width: Int, height: Int, budget: MatrixRtcServerBudget?): Long? {
-        if (budget == null) return null
-        val mbps = validMbps(budget.mbps) ?: return null
-        return bitrate(chosen, width.toLong() * height, budget.viewers, mbps).takeIf { it < chosen }
     }
 }
 

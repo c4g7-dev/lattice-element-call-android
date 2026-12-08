@@ -32,7 +32,9 @@ import kotlinx.collections.immutable.toImmutableList
  * What a share is asked before it starts: whether the phone's audio goes with it, and how sharp and how smooth the
  * picture is. The choices are kept for the next share; Start goes on to the system's capture dialog.
  *
- * Lattice: the desktop's presets come first, and the server's budget is said where it would hold the share lower.
+ * Lattice: the desktop's presets come first, and the server's budget is said where it would hold the share lower. While
+ * a share runs this is its Edit stream: every choice is applied to the running share at once, which viewers go on
+ * watching, and the button stops it.
  */
 @Composable
 internal fun ElementCallScreenShareSheet(state: ElementCallScreenState) {
@@ -50,11 +52,22 @@ internal fun ElementCallScreenShareContent(
     isDeviceAudioSupported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
 ) {
     val options = state.screenShare
+    val isRunning = state.isScreenSharing
     val change = { changed: MatrixRtcScreenShareOptions -> state.eventSink(ElementCallScreenEvent.SetScreenShareOptions(changed)) }
     ElementCallSettingsPage(
-        title = stringResource(R.string.element_call_screen_share_options_title),
+        title = stringResource(if (isRunning) R.string.element_call_screen_share_edit_title else R.string.element_call_screen_share_options_title),
         modifier = modifier,
     ) {
+        if (isRunning) {
+            Text(
+                text = stringResource(R.string.element_call_screen_share_edit_hint),
+                style = ElementCallTheme.typography.bodyMdRegular,
+                color = ElementCallTheme.colors.textSecondary,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .testTag(ElementCallTestTags.SCREEN_SHARE_EDIT_HINT),
+            )
+        }
         PresetChoices(options = options, onChange = change)
         ElementCallSettingsSection(title = null) {
             ElementCallSettingsToggle(
@@ -119,18 +132,34 @@ internal fun ElementCallScreenShareContent(
                     .testTag(ElementCallTestTags.SCREEN_SHARE_SERVER_LIMIT),
             )
         }
-        Button(
-            onClick = { state.eventSink(ElementCallScreenEvent.StartScreenShare) },
-            enabled = state.isScreenShareStartEnabled,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = ElementCallTheme.colors.textPrimary,
-                contentColor = ElementCallTheme.colors.bgSubtlePrimary,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(ElementCallTestTags.SCREEN_SHARE_START),
-        ) {
-            Text(text = stringResource(R.string.element_call_screen_share_options_start), style = ElementCallTheme.typography.bodyLgMedium)
+        if (isRunning) {
+            // Lattice: the share runs, so the sheet's button stops it, in the colour of an end.
+            Button(
+                onClick = { state.eventSink(ElementCallScreenEvent.ToggleScreenShare) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ElementCallTheme.colors.hangUp,
+                    contentColor = ElementCallTheme.colors.onOverlay,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ElementCallTestTags.SCREEN_SHARE_STOP),
+            ) {
+                Text(text = stringResource(R.string.element_call_screen_share_stop), style = ElementCallTheme.typography.bodyLgMedium)
+            }
+        } else {
+            Button(
+                onClick = { state.eventSink(ElementCallScreenEvent.StartScreenShare) },
+                enabled = state.isScreenShareStartEnabled,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ElementCallTheme.colors.textPrimary,
+                    contentColor = ElementCallTheme.colors.bgSubtlePrimary,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ElementCallTestTags.SCREEN_SHARE_START),
+            ) {
+                Text(text = stringResource(R.string.element_call_screen_share_options_start), style = ElementCallTheme.typography.bodyLgMedium)
+            }
         }
     }
 }
@@ -196,6 +225,13 @@ open class ScreenShareElementCallScreenStatePreviewParam : PreviewParameterProvi
             anElementCallScreenState(
                 isScreenShareAvailable = true,
                 screenShare = MatrixRtcScreenShareOptions(maxEdge = 1920, framesPerSecond = 30, sharesDeviceAudio = true),
+            ),
+            // Lattice: Edit stream, the sheet of a share that runs, held by the server for the people watching it.
+            anElementCallScreenState(
+                isScreenShareAvailable = true,
+                isScreenSharing = true,
+                screenShare = MatrixRtcScreenShareOptions.DEFAULT.withPreset(MatrixRtcScreenSharePreset.MOTION),
+                screenShareServerLimitBps = 5_000_000,
             ),
         )
 }

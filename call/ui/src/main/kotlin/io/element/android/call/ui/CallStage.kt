@@ -41,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -62,12 +63,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -76,8 +81,10 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.element.android.call.api.rtc.MatrixRtcDetailWindow
@@ -125,6 +132,13 @@ internal fun CallStage(
     modifier: Modifier = Modifier,
     /** Null to choose by the call: the small-call layout up to five tiles, the ranked grid beyond (019 R1, R8). */
     arrangement: CallStageArrangement? = null,
+    /**
+     * Lattice: the control bar's width, centred between the side insets; null for the whole width. A column beside the
+     * spotlight ends above the bar only where the bar is under it.
+     */
+    controlsWidth: Dp? = null,
+    /** Lattice: told how much of the landscape top bar's end the column beside the spotlight needs, see [TopBarRoom]. */
+    topBarRoom: TopBarRoom? = null,
 ) {
     val chosen = arrangement ?: when {
         // Lattice: a focused tile large, the others in a strip, whatever the call's own arrangement.
@@ -195,8 +209,12 @@ internal fun CallStage(
         // Nothing is drawn into an area with no room in it: a tile composed at nothing and then
         // grown would animate in from the corner, and would build a GL renderer nobody can see.
         if (width <= 0f || height <= 0f) return@BoxWithConstraints
-        val metrics = remember(width, height, density, controlsClearance) {
+        val metrics = remember(width, height, density, controlsClearance, controlsWidth, floatingInsets) {
             with(density) {
+                // Lattice: the bar is centred between the side insets, as the controls' column pads itself by them.
+                val left = floatingInsets.left.toPx()
+                val centre = left + (width - left - floatingInsets.right.toPx()) / 2
+                val halfBar = controlsWidth?.let { it.toPx() / 2 }
                 CallStageMetrics(
                     width = width,
                     height = height,
@@ -204,6 +222,8 @@ internal fun CallStage(
                     margin = TILE_SPACING.toPx(),
                     controlsClearance = controlsClearance.toPx(),
                     density = density.density,
+                    controlsLeft = halfBar?.let { centre - it } ?: 0f,
+                    controlsRight = halfBar?.let { centre + it } ?: Float.POSITIVE_INFINITY,
                 )
             }
         }
@@ -251,6 +271,15 @@ internal fun CallStage(
         val spotlightUnderControls = with(density) {
             (layout.spotlight?.let { it.bottom - (height - controlsClearance.toPx()) } ?: 0f).coerceAtLeast(0f).toDp()
         }
+        // Lattice: held sideways, the top bar ends beside the column next to the spotlight where its end button (the
+        // settings) would be over the column's first tile: told, not composed, so the bar follows in the same frame.
+        val topBarEnd = with(density) { topBarEndOver(layout, width, floatingInsets) }
+        SideEffect { topBarRoom?.endPx = topBarEnd }
+        DisposableEffect(topBarRoom) { onDispose { topBarRoom?.endPx = 0f } }
+        // Lattice: and how far the top bar's start button reaches into the spotlight's top-start corner, which the tile's own
+        // chrome there (the eye, Stop watching, a hand) keeps beside rather than under, shown or not.
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val spotlightUnderTopBarStart = with(density) { topBarStartOver(layout.spotlight, width, topBarEnd, floatingInsets, isRtl).toDp() }
 
         // Someone leaving can shorten the grid past the offset; ease back to the new end rather than
         // showing an empty area below the last row (R42). A swipe in the meantime takes precedence.
@@ -498,8 +527,10 @@ internal fun CallStage(
                 isPictureInPictureSource = tile.tileId == state.pictureInPictureTileId,
                 isLeavingForPictureInPicture = state.isLeavingForPictureInPicture,
                 nameInset = if (slot.appearance == CallTileAppearance.Spotlight) spotlightUnderControls else 0.dp,
+                topStartInset = if (slot.appearance == CallTileAppearance.Spotlight) spotlightUnderTopBarStart else 0.dp,
                 showsWatchControls = !slot.isFullscreen || state.isFullscreenChromeVisible,
                 eventSink = state.eventSink,
+                viewportBottom = layout.gridBottom,
             )
         }
         // The whole grid moves as one layer: a scroll changes this translation and nothing else, so no
@@ -554,6 +585,7 @@ internal fun CallStage(
                 state = state,
                 onTap = onTap,
                 controlsInset = if (isFullscreen) 0.dp else spotlightUnderControls,
+                topStartInset = if (isFullscreen) 0.dp else spotlightUnderTopBarStart,
             )
         }
 
@@ -573,7 +605,14 @@ internal fun CallStage(
         if (ownSlot != null && fullscreenId == null && hasOverlay) {
             Box(
                 modifier = Modifier
-                    .animatedSlot(ownSlot.rect, isSticky = ownSlot.isSticky, scrollOffset = scrollOffset, drag = ownDrag.takeIf { isFloating })
+                    .animatedSlot(
+                        ownSlot.rect,
+                        isSticky = ownSlot.isSticky,
+                        scrollOffset = scrollOffset,
+                        drag = ownDrag.takeIf { isFloating },
+                        // Lattice: cut with the tile it sits on.
+                        viewportBottom = layout.gridBottom.takeIf { ownSlot.appearance == CallTileAppearance.Grid },
+                    )
                     .zIndex(if (isFloating) FLOATING_OVERLAY_Z_INDEX else OWN_TILE_OVERLAY_Z_INDEX)
                     .then(
                         if (isFloating) {
@@ -734,9 +773,13 @@ private fun PlacedTile(
     isLeavingForPictureInPicture: Boolean,
     /** How far above its bottom edge the tile's name sits: clear of the control bar where the bar floats over the tile. */
     nameInset: Dp,
+    /** Lattice: how far in from its top-start corner the tile's chrome there sits: beside the top bar's start button. */
+    topStartInset: Dp,
     /** Lattice: whether a share's eye and Stop watching are drawn: not while the fullscreen HUD is hidden. */
     showsWatchControls: Boolean,
     eventSink: (ElementCallScreenEvent) -> Unit,
+    /** Lattice: the line below which a grid tile is neither drawn nor touched, see [CallStageLayout.gridBottom]. */
+    viewportBottom: Float? = null,
 ) {
     val pictureInPictureSource = pictureInPictureSourceModifier(isPictureInPictureSource) {
         eventSink(ElementCallScreenEvent.SetPictureInPictureSource(it))
@@ -827,6 +870,7 @@ private fun PlacedTile(
         // tile's corner is under the bars, and our floating tile is too small and obviously us (019 R2, R4).
         showName = appearance != CallTileAppearance.Fullscreen && appearance != CallTileAppearance.FullBleed && appearance != CallTileAppearance.Floating,
         nameInset = nameInset,
+        topStartInset = topStartInset,
         videoTransform = if (slot.isFullscreen) zoom else VideoTransform.None,
         onVideoSizeChange = { size ->
             videoSize = size
@@ -850,7 +894,14 @@ private fun PlacedTile(
                 val actions = moves + listOfNotNull(fullscreenAction.takeIf { allowsFullscreen && !tile.isUnwatchedShare })
                 if (actions.isNotEmpty()) customActions = actions
             }
-            .animatedSlot(slot.rect, isSticky = slot.isSticky, scrollOffset = scrollOffset, onArrive = { isRaised = slot.isFullscreen }, drag = drag)
+            .animatedSlot(
+                slot.rect,
+                isSticky = slot.isSticky,
+                scrollOffset = scrollOffset,
+                onArrive = { isRaised = slot.isFullscreen },
+                drag = drag,
+                viewportBottom = viewportBottom.takeIf { appearance == CallTileAppearance.Grid },
+            )
             // The spotlight draws over the grid passing underneath it (R27); we draw over the rest
             // for the moment a move overlaps; a tile filling the stage is above everything for the
             // whole of its move, including the tiles on their way out (000 R7).
@@ -968,6 +1019,11 @@ internal fun Modifier.animatedSlot(
     onArrive: (() -> Unit)? = null,
     /** Added to the slot at layout time: a finger's offset, which moves the content without recomposing it. */
     drag: Animatable<Offset, AnimationVector2D>? = null,
+    /**
+     * Lattice: the line of the stage, in viewport coordinates, below which a scrolling slot is neither drawn nor touched; null
+     * for none. Only a scrolling slot reads the offset for it, and then in its layer alone, so a scroll still re-places nothing.
+     */
+    viewportBottom: Float? = null,
 ): Modifier {
     val bounds = remember { Animatable(slot, Rect.VectorConverter) }
     val currentOnArrived by rememberUpdatedState(onArrive)
@@ -991,16 +1047,77 @@ internal fun Modifier.animatedSlot(
             val factor = stickyFactor.value
             val shift = if (factor == 0f) 0f else scrollOffset.floatValue * factor
             val dragged = drag?.value ?: Offset.Zero
-            placeable.place((current.left + dragged.x).roundToInt(), (current.top + shift + dragged.y).roundToInt())
+            val x = (current.left + dragged.x).roundToInt()
+            val y = (current.top + shift + dragged.y).roundToInt()
+            if (viewportBottom == null || factor != 0f) {
+                placeable.place(x, y)
+            } else {
+                // In the grid's layer, which the scroll moves up: the line in the slot's own terms.
+                placeable.placeWithLayer(x, y) {
+                    clip = true
+                    shape = CutBelow(viewportBottom + scrollOffset.floatValue - y)
+                }
+            }
         }
+    }
+}
+
+/**
+ * Lattice: a slot cut at [bottom], in its own terms: its layer draws, and its touches are kept, above it only. Anything the
+ * slot draws past its other edges is kept.
+ */
+private data class CutBelow(private val bottom: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val reach = maxOf(size.width, size.height)
+        return Outline.Rectangle(Rect(-reach, minOf(-reach, bottom), size.width + reach, minOf(bottom, size.height + reach)))
     }
 }
 
 /**
  * The chrome's reach into the stage from each edge, physical left and right. The top is measured from
  * the stage's own top, under the portrait top bar, so it is negative when that bar hides (019 R30).
+ * Lattice: [topBarButton] is how far each of the top bar's buttons reaches in from its side, past [left] and [right], where
+ * the top bar floats over the stage (held sideways); 0 where it does not.
  */
-internal data class FloatingInsets(val left: Dp, val top: Dp, val right: Dp, val bottom: Dp)
+internal data class FloatingInsets(val left: Dp, val top: Dp, val right: Dp, val bottom: Dp, val topBarButton: Dp = 0.dp)
+
+/**
+ * Lattice: how much of the landscape top bar's end, in pixels from the stage's right edge less the right inset, the column
+ * beside the spotlight needs. Written by the stage as it lays out and read by the top bar as it is laid out after it, in the
+ * same frame.
+ */
+@Stable
+internal class TopBarRoom {
+    var endPx by mutableFloatStateOf(0f)
+}
+
+/**
+ * Lattice: how much of the top bar's end to leave to the column beside the spotlight: up to the spotlight's right edge, where
+ * the bar's end button would be over the column, else nothing.
+ */
+private fun Density.topBarEndOver(layout: CallStageLayout, width: Float, insets: FloatingInsets): Float {
+    val column = layout.sideColumn
+    val spotlight = layout.spotlight
+    if (column == null || spotlight == null || insets.topBarButton <= 0.dp) return 0f
+    val endButtonLeft = width - (insets.right + insets.topBarButton).toPx()
+    if (column.right <= endButtonLeft || column.top >= insets.top.toPx()) return 0f
+    return (width - insets.right.toPx() - spotlight.right).coerceAtLeast(0f)
+}
+
+/**
+ * Lattice: how far the top bar's start button, the bar leaving [topBarEnd] of its end ([topBarEndOver]), reaches into the
+ * top-start corner of [spotlight], in pixels; 0 where it does not reach it.
+ */
+private fun Density.topBarStartOver(spotlight: Rect?, width: Float, topBarEnd: Float, insets: FloatingInsets, isRtl: Boolean): Float {
+    if (spotlight == null || insets.topBarButton <= 0.dp || spotlight.top >= insets.top.toPx()) return 0f
+    return if (isRtl) {
+        // Right to left the start button is at the bar's right end.
+        val buttonLeft = width - insets.right.toPx() - topBarEnd - insets.topBarButton.toPx()
+        (spotlight.right - buttonLeft).coerceAtLeast(0f)
+    } else {
+        ((insets.left + insets.topBarButton).toPx() - spotlight.left).coerceAtLeast(0f)
+    }
+}
 
 /** A tile's rectangle, and whether it is sticky (viewport coordinates) or scrolls (content coordinates). */
 private data class TileSlot(val rect: Rect, val isSticky: Boolean, val appearance: CallTileAppearance, val fitsShare: Boolean = false) {

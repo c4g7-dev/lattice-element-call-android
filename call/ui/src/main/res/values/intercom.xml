@@ -100,6 +100,11 @@
     <!-- %1$s is a number of Mbit/s, "2.5". -->
     <string name="element_call_screen_share_options_server_limit">Limited by the server to %1$s Mbps</string>
     <string name="element_call_screen_share_options_settings">Screen share settings</string>
+    <!-- Lattice: the share sheet of a share that runs, as the desktop's Edit stream. -->
+    <string name="element_call_screen_share_edit_title">Edit stream</string>
+    <string name="element_call_screen_share_edit_hint">Viewers keep watching: the stream changes to what you choose here as you choose it.</string>
+    <!-- The short button on the "You're sharing your screen" banner that opens Edit stream. -->
+    <string name="element_call_screen_share_edit">Edit</string>
     <!-- Lattice: the microphone's blocked and missing states, as the camera's; the call runs in both, to listen. -->
     <string name="element_call_a11y_microphone_blocked">Microphone access blocked. Tap to allow it</string>
     <string name="element_call_a11y_microphone_no_device">No microphone found</string>

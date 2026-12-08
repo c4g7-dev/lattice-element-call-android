@@ -78,9 +78,10 @@ interface MatrixRtcMediaSession : AutoCloseable {
 
     /**
      * Lattice: the homeserver's budget for calls and the people who would watch what we send, or null without a budget.
-     * Applied where our camera and our screen are published: the core sets a publication's encoding when it publishes
-     * it, and cannot change it afterwards, so a change reaches the next screen share, and the camera's publication when
-     * it is first turned on in the call.
+     * Applied to our camera's and our screen's publications as they are made and again whenever it changes, as people
+     * come, go, and start or stop watching our screen: each publication's encoding is changed while it runs, as the
+     * desktop's `serverMemberBudget` divides it (the camera, the screen and the screen's sound share what one viewer gets
+     * of us, each at its floor at least).
      */
     fun setServerBudget(budget: MatrixRtcServerBudget?) {
         // Nothing to apply for a session that publishes nothing itself.
@@ -295,6 +296,14 @@ interface MatrixRtcMediaSession : AutoCloseable {
     ): Result<Unit>
 
     /**
+     * Lattice: the running screen share changed to [options] without stopping it: the capture's size and frame rate on the
+     * same projection, the encoder's bitrate and frame rate on the same publication, the phone's audio published beside it
+     * or retracted. Viewers keep watching. Without a running share nothing happens: the options are the next share's.
+     * The default does nothing, for a session that cannot change a running share.
+     */
+    suspend fun changeScreenShare(options: MatrixRtcScreenShareOptions): Result<Unit> = Result.success(Unit)
+
+    /**
      * How loud each remote source is played, where that is not as sent: applied at once to what is playing and to
      * whatever starts later. A source that is not in the map plays as sent.
      */
@@ -434,6 +443,12 @@ enum class MatrixRtcQualityLimitation {
 
 /**
  * Lattice: the homeserver's budget for calls, [mbps] (see `ElementCallServerBudget`), and the [viewers] it is shared
- * between: everybody in the call but us, as the media server sends each of them a copy of what we send.
+ * between: everybody in the call but us, as the media server sends each of them a copy of our camera.
+ *
+ * [shareViewers] are the people who see our screen share (watching it, and older apps, which receive every share), whom
+ * alone the media server sends it to; null while we do not share, or where nobody says, which counts every viewer.
  */
-data class MatrixRtcServerBudget(val mbps: Double, val viewers: Int)
+data class MatrixRtcServerBudget(val mbps: Double, val viewers: Int, val shareViewers: Int? = null) {
+    /** Lattice: the people our screen share is sent to. */
+    val viewersOfShare: Int get() = shareViewers ?: viewers
+}

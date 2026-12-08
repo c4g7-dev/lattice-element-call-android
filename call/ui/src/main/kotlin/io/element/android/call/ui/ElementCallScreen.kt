@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -93,6 +94,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewParameter
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -109,6 +111,7 @@ import io.element.android.call.api.audio.CallAudioDeviceType
 import io.element.android.call.ui.preview.ElementCallPreview
 import io.element.android.call.ui.preview.PreviewsDayNight
 import io.element.android.call.ui.theme.ElementCallTheme
+import kotlin.math.roundToInt
 
 /**
  * The call, as a product rather than as an instrument.
@@ -229,7 +232,10 @@ fun ElementCallScreen(
                 top = if (isLandscape) statusBarTop + TOP_BAR_HEIGHT else 0.dp,
                 right = systemBars.calculateRightPadding(LayoutDirection.Ltr),
                 bottom = controlsClearance,
+                topBarButton = if (isLandscape) TOP_BAR_BUTTON_ROOM else 0.dp,
             )
+            // Lattice: what the column beside a landscape spotlight needs of the top bar's end, told by the stage.
+            val topBarRoom = remember { TopBarRoom() }
 
             Box(modifier = Modifier.fillMaxSize()) {
                 if (state.tiles.isEmpty()) {
@@ -243,6 +249,8 @@ fun ElementCallScreen(
                         fullscreenTop = statusBarTop,
                         floatingInsets = floatingInsets,
                         modifier = Modifier.fillMaxSize(),
+                        controlsWidth = controlsBarWidth(state, pushToTalkBeside = pushToTalkPlace == PushToTalkPlace.BESIDE),
+                        topBarRoom = topBarRoom,
                     )
                 }
                 // All the chrome, gone at once rather than slid away when the system is about to shrink the
@@ -311,7 +319,12 @@ fun ElementCallScreen(
                                         .height(statusBarTop + TOP_BAR_HEIGHT + TOP_SCRIM_EXTENT)
                                         .background(Brush.verticalGradient(listOf(ElementCallTheme.colors.controlsScrim, Color.Transparent))),
                                 )
-                                CallTopBar(state, modifier = Modifier.windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility))
+                                CallTopBar(
+                                    state,
+                                    modifier = Modifier
+                                        .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
+                                        .leavingEnd(topBarRoom),
+                                )
                             }
                         }
                         // The banner is not chrome: it stays, and takes the top bar's place while that is away (R3).
@@ -660,6 +673,21 @@ private fun ScreenShareBanner(state: ElementCallScreenState, modifier: Modifier 
                 onClick = ownMemberId?.let { { state.eventSink(ElementCallScreenEvent.ShowShareViewers(it)) } },
                 modifier = Modifier.testTag(ElementCallTestTags.OWN_SHARE_VIEWERS),
             )
+            // Lattice: Edit stream, the running share's sheet, as the desktop's button beside its share.
+            val editDescription = stringResource(R.string.element_call_screen_share_edit_title)
+            TextButton(
+                onClick = { state.eventSink(ElementCallScreenEvent.OpenScreenShareOptions) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .semantics { contentDescription = editDescription }
+                    .testTag(ElementCallTestTags.SCREEN_SHARE_EDIT),
+            ) {
+                Text(
+                    text = stringResource(R.string.element_call_screen_share_edit),
+                    style = ElementCallTheme.typography.bodySmMedium,
+                    color = ElementCallTheme.colors.onOverlay,
+                )
+            }
             TextButton(
                 onClick = { state.eventSink(ElementCallScreenEvent.ToggleScreenShare) },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -714,16 +742,39 @@ private fun CallControlsBar(
         horizontalArrangement = Arrangement.spacedBy(PUSH_TO_TALK_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CallControlsPill(state)
+        CallControlsPill(state, modifier = Modifier.testTag(ElementCallTestTags.CONTROLS_PILL))
         // Lattice: sideways, push to talk's button beside the pill, where the right thumb is.
         if (pushToTalkBeside) StatePushToTalkButton(state = state, modifier = Modifier.width(PUSH_TO_TALK_SIDE_WIDTH))
     }
 }
 
+/**
+ * Lattice: the control bar's width as [CallControlsBar] draws it, the pill's buttons and push to talk beside it, for the stage
+ * to know where the bar is across it before the bar is measured.
+ */
+internal fun controlsBarWidth(state: ElementCallScreenState, pushToTalkBeside: Boolean): Dp {
+    val buttons = PILL_FIXED_BUTTONS + if (state.barSlot != null) 1 else 0
+    val pill = BUTTON_SIZE * buttons + BUTTON_GAP * (buttons - 1) + PILL_PADDING * 2
+    return if (pushToTalkBeside) pill + PUSH_TO_TALK_GAP + PUSH_TO_TALK_SIDE_WIDTH else pill
+}
+
+/** Lattice: the pill's buttons that are always there: microphone, deafen, camera, audio output and hang up. */
+private const val PILL_FIXED_BUTTONS = 5
+
+/**
+ * Lattice: the top bar leaving [room]'s end to the column beside a landscape spotlight, read as it is laid out, after the
+ * stage, so it follows the stage in the same frame. Physical: the column is on the right whatever the direction.
+ */
+private fun Modifier.leavingEnd(room: TopBarRoom): Modifier = layout { measurable, constraints ->
+    val width = (constraints.maxWidth - room.endPx.roundToInt()).coerceIn(0, constraints.maxWidth)
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
+}
+
 @Composable
-private fun CallControlsPill(state: ElementCallScreenState) {
+private fun CallControlsPill(state: ElementCallScreenState, modifier: Modifier = Modifier) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             // A drag that starts on the bar does not scroll the grid it floats over (spec 003 R45):
             // a state that reports every delta consumed leaves nothing for the stage's scrollable.
             .scrollable(rememberScrollableState { it }, Orientation.Vertical)
@@ -757,13 +808,16 @@ private fun CallControlsPill(state: ElementCallScreenState) {
                 )
                 ElementCallBarAction.SCREEN_SHARE -> RoundCallButton(
                     onClick = { state.eventSink(ElementCallScreenEvent.ToggleScreenShare) },
-                    // Lattice: the tap shares at once once a share was chosen; a long press still opens the sheet.
-                    onLongClick = if (state.sharesScreenAtOnce && !state.isScreenSharing) {
+                    // Lattice: the tap shares at once once a share was chosen; a long press still opens the sheet. While
+                    // sharing, the tap stops and a long press opens Edit stream.
+                    onLongClick = if (state.isScreenSharing || state.sharesScreenAtOnce) {
                         { state.eventSink(ElementCallScreenEvent.OpenScreenShareOptions) }
                     } else {
                         null
                     },
-                    onLongClickLabel = stringResource(R.string.element_call_screen_share_options_settings),
+                    onLongClickLabel = stringResource(
+                        if (state.isScreenSharing) R.string.element_call_screen_share_edit_title else R.string.element_call_screen_share_options_settings
+                    ),
                     icon = if (state.isScreenSharing) ElementCallTheme.icons.shareScreenActive else ElementCallTheme.icons.shareScreen,
                     contentDescription = stringResource(
                         if (state.isScreenSharing) R.string.element_call_a11y_stop_screen_share else R.string.element_call_a11y_start_screen_share

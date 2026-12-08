@@ -14,6 +14,21 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 _Nothing yet._
 
+## 0.1.2-intercom.16 - 2026-12-07
+
+- The server's budget is the desktop's `serverMemberBudget` (element-call `src/state/egressBudget.ts`), applied again
+  while the camera and the screen share run, as people come and go: the camera, the share and the share's sound divide
+  what one viewer gets, each at its floor at least, everybody in the call counted as a viewer, as the desktop counts.
+  The core is `matrix-rtc-android` `0.5.0-intercom.7`, which changes a running publication's encoding, and which a host
+  resolving it from `~/.m2` has to publish first.
+- `MatrixRtcServerBudget` gains `shareViewers` (the people who see our share), with a default of null, everybody; the
+  controller leaves it null for now (`budgetCountsShareWatchers`, off, for both platforms to turn on together).
+  `MatrixRtcMediaSession.setServerBudget` is now called again whenever the budget changes.
+- `MatrixRtcMediaSession` gains `changeScreenShare(options)`, which changes a running share without stopping it, with a
+  default that does nothing. The controller calls it when `setScreenShareOptions` is called while a share runs, and the
+  share sheet of a running share is its Edit stream.
+- A sound when somebody else starts sharing their screen (`CallSoundEffect.SCREEN_SHARE_STARTED`), Element Call's file.
+
 ## 0.1.2-intercom.15 - 2026-12-07
 
 - Several screens of one person at once, as the desktop sends them: each a tile of its own, named "Ada: screen 2" while

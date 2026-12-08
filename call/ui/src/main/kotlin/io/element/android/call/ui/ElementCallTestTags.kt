@@ -87,6 +87,13 @@ object ElementCallTestTags {
     const val SCREEN_SHARE_AUDIO = "element_call_screen_share_audio"
     const val SCREEN_SHARE_START = "element_call_screen_share_start"
 
+    /** Lattice: Edit stream's line that viewers keep watching, and its button that stops the running share. */
+    const val SCREEN_SHARE_EDIT_HINT = "element_call_screen_share_edit_hint"
+    const val SCREEN_SHARE_STOP = "element_call_screen_share_stop"
+
+    /** Lattice: the banner's button that opens Edit stream. */
+    const val SCREEN_SHARE_EDIT = "element_call_screen_share_edit"
+
     fun screenShareMaxEdge(maxEdge: Int): String = "element_call_screen_share_max_edge_$maxEdge"
 
     fun screenShareFrameRate(framesPerSecond: Int): String = "element_call_screen_share_frame_rate_$framesPerSecond"
@@ -135,6 +142,9 @@ object ElementCallTestTags {
     /** The bar's fifth control and what it opens (feature-hq 009 R17), spelt as iOS spells them for the interop rig. */
     const val CONTROLS_MORE = "controlsMore"
     const val MORE_SHEET = "moreSheet"
+
+    /** Lattice: the control bar's pill, whose width the stage is told (controlsBarWidth). */
+    const val CONTROLS_PILL = "controlsPill"
 
     /** Lattice: the connection's signal bars in the top bar, and the sheet they open. */
     const val SIGNAL_BARS = "signalBars"
